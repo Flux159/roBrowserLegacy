@@ -36,7 +36,7 @@ export function defaults(light, points = []) {
 		opacity: 0.6,
 		length: 1,
 		directional: directional(light?.direction),
-		maxShadows: 3,
+		maxShadows: 1,
 		points
 	};
 }

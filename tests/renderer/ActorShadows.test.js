@@ -75,7 +75,12 @@ describe('actor shadows', () => {
 	it('groups nearby bulbs, rejects faint sources and caps the strongest distinct directions', () => {
 		const lamp = (x, z, strength = 1) => ({ world: [0.5 + x, -5, 0.5 + z], radius: 8, strength });
 		const native = [lamp(-2, 0), lamp(-2, 0.1, 0.95), lamp(0, 2, 0.8), lamp(2, 0, 0.7), lamp(0, -2, 0.6)];
+		expect(MapHooks.actorShadows(null, native).maxShadows).toBe(1);
+		expect(draw(MapHooks.actorShadows(null, native)).next).toBeUndefined();
+		const enable = MapHooks.register({ actorShadows: () => ({ maxShadows: 3 }) });
 		const frame = MapHooks.actorShadows(null, native);
+		enable();
+		expect(draw(MapHooks.actorShadows(null, native)).next).toBeUndefined();
 		expect(frame.maxShadows).toBe(3);
 		const first = draw(frame);
 		expect(first.dx).toBe(1);
@@ -99,6 +104,7 @@ describe('actor shadows', () => {
 
 	it('preserves both lamps through a tie and honors a reduced cap immediately', () => {
 		const frame = MapHooks.actorShadows(null);
+		frame.maxShadows = 2;
 		frame.points = [
 			{ world: [-1.5, -5, 0.5], radius: 8, strength: 0.8 },
 			{ world: [2.5, -5, 0.5], radius: 8, strength: 0.79 }
