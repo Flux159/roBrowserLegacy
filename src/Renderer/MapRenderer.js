@@ -104,6 +104,7 @@ class MapRenderer {
 	 */
 	static sounds = null;
 	static lights = [];
+	static actorLights = [];
 
 	/**
 	 * @var {array} Effects object list
@@ -318,6 +319,7 @@ class MapRenderer {
 		this.water = null;
 		this.sounds = null;
 		this.lights = [];
+		this.actorLights = [];
 		this.effects = null;
 	}
 
@@ -416,7 +418,7 @@ class MapRenderer {
 		EffectManager.render(gl, modelView, projection, fog, tick, true);
 
 		//Render Entities (no effects)
-		SpriteRenderer.actorShadows = MapHooks.actorShadows(light);
+		SpriteRenderer.actorShadows = MapHooks.actorShadows(light, MapRenderer.actorLights);
 		SpriteRenderer.actorShadows.tick = tick;
 		try {
 			EntityManager.render(gl, modelView, projection, fog, false);
@@ -623,6 +625,12 @@ function onGroundComplete(data) {
 		light.rgb = color.map(v => Math.min(Math.max(v / scale, 0), 1));
 		light.radius = light.range * 0.2;
 	});
+
+	// Native point lights are baked into the scene. A mod supplying
+	// real-time points replaces this list, avoiding duplicate shadows.
+	this.actorLights = this.lights
+		.map(({ world, radius, rgb }) => ({ world, radius, strength: Math.max(...rgb) }))
+		.filter(p => p.strength > 0 && Number.isFinite(p.radius) && p.radius > 0 && p.world.every(Number.isFinite));
 
 	// The map, for hooks (MapHooks.js). Read the live parts through the
 	// functions: textures and walk data may arrive after this.

@@ -205,7 +205,8 @@ function RecordCanvas3D(isBlendModeOne, cast) {
 	data[o] = paletteRow;
 
 	const start = SpriteBatch.offset;
-	for (let shadowCast = cast; shadowCast && !this.shadowQueue; shadowCast = shadowCast.from) {
+	for (let slot = cast; slot && !this.shadowQueue; slot = slot.next) {
+		const shadowCast = slot.outgoing ?? slot;
 		if (!shadowCast.opacity) continue;
 		// Reuse the resolved atlas frame, mirror, rotation, alpha and palette.
 		// Projected instances repurpose the billboard's depth fields (SpriteBatch.vs).

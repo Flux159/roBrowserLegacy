@@ -72,8 +72,50 @@ describe('actor shadows', () => {
 		expect(project(frame, [0, 0, 3], 3, flat)).toBeNull();
 	});
 
-	it('keeps near ties stable, then fades between opposite lights without collapsing at the midpoint', () => {
+	it('groups nearby bulbs, rejects faint sources and caps the strongest distinct directions', () => {
+		const lamp = (x, z, strength = 1) => ({ world: [0.5 + x, -5, 0.5 + z], radius: 8, strength });
+		const native = [lamp(-2, 0), lamp(-2, 0.1, 0.95), lamp(0, 2, 0.8), lamp(2, 0, 0.7), lamp(0, -2, 0.6)];
+		const frame = MapHooks.actorShadows(null, native);
+		expect(frame.maxShadows).toBe(3);
+		const first = draw(frame);
+		expect(first.dx).toBe(1);
+		expect(first.next.dz).toBe(-1);
+		expect(first.next.next.dx).toBe(-1);
+		expect(first.next.next.next).toBeUndefined();
+		expect(first.opacity).toBeLessThan(0.525);
+		expect(first.opacity).toBeGreaterThan(first.next.opacity);
+		expect(draw({ ...frame, points: [lamp(2, 0), lamp(0, 2, 0.05)] }).next).toBeUndefined();
+		const off = MapHooks.register({ actorShadows: () => ({ maxShadows: 2 }) });
+		const invalid = MapHooks.register({ actorShadows: () => ({ maxShadows: 2.5 }) });
+		try {
+			const two = draw(MapHooks.actorShadows(null, native));
+			expect(two.next).toBeDefined();
+			expect(two.next.next).toBeUndefined();
+		} finally {
+			invalid();
+			off();
+		}
+	});
+
+	it('preserves both lamps through a tie and honors a reduced cap immediately', () => {
+		const frame = MapHooks.actorShadows(null);
+		frame.points = [
+			{ world: [-1.5, -5, 0.5], radius: 8, strength: 0.8 },
+			{ world: [2.5, -5, 0.5], radius: 8, strength: 0.79 }
+		];
+		const sample = (tick, previous) => project({ ...frame, tick }, [0, 0, 3], 3, flat, previous);
+		const a = sample(0);
+		frame.points.reverse();
+		frame.points[0].strength = 0.81;
+		const b = sample(16, a);
+		expect([b.dx, b.next.dx]).toEqual([1, -1]);
+		frame.maxShadows = 1;
+		expect(sample(32, b).next).toBeUndefined();
+	});
+
+	it('keeps near ties stable, then fades between opposite lights within one slot', () => {
 		const frame = MapHooks.actorShadows(light);
+		frame.maxShadows = 1;
 		frame.directional = null;
 		frame.points = [
 			{ world: [-1.5, -5, 0.5], radius: 8, strength: 0.8 },
@@ -89,17 +131,15 @@ describe('actor shadows', () => {
 		expect(stable.dx).toBe(1);
 		frame.points[0].strength = 1;
 		const start = sample(32, stable);
-		expect(start.from.dx).toBe(1);
-		expect(start.opacity).toBe(0);
+		expect(start.next).toBeUndefined();
+		expect(start.outgoing.dx).toBe(1);
 		const mid = sample(132, start);
-		expect(mid.dx).toBe(-1);
-		expect(mid.from.dx).toBe(1);
-		expect(mid.opacity).toBeCloseTo(0.2625);
-		expect(mid.from.opacity).toBeCloseTo(first.opacity / 2);
+		expect(mid.opacity).toBeLessThan(0.1);
 		const end = sample(240, mid);
-		expect(end.from).toBeUndefined();
+		expect(end.outgoing).toBeUndefined();
+		expect(end.dx).toBe(-1);
 		expect(end.opacity).toBeCloseTo(0.525);
-		expect(sample(900, first).from).toBeUndefined();
+		expect(sample(900, first).outgoing).toBeUndefined();
 	});
 
 	it('merges by field, snapshots RGB, handles invalid input and restores vanilla on disposal', () => {

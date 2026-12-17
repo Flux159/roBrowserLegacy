@@ -214,8 +214,8 @@ function light(mapLight) {
 
 // Registered order, last valid value per field wins. Rebuild every frame so
 // unloading a hook or returning null immediately restores earlier settings.
-function actorShadows(mapLight) {
-	let settings = defaults(mapLight);
+function actorShadows(mapLight, points) {
+	let settings = defaults(mapLight, points);
 	for (const hook of _hooks.slice()) {
 		try {
 			if (typeof hook.actorShadows === 'function') {
