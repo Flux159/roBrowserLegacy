@@ -2,6 +2,7 @@
 precision highp float;
 precision highp sampler2DArray;
 
+in vec3 vPenumbra;
 in vec2 vTextureCoord;  // 0..1 across the frame, as in SpriteRenderer.fs
 in float vBillboardZ;
 in float vPlaneZ;
@@ -83,6 +84,28 @@ vec4 bilinearSample(vec2 uv) {
 }
 
 
+// Sample alpha only. Never blur into another sprite in the atlas.
+float silhouette(vec2 uv) {
+    if (any(lessThan(uv,vec2(0.0))) || any(greaterThanEqual(uv,vec2(1.0)))) return 0.0;
+    if (abs(vSource.z + 1.0) > 0.5) {
+        vec2 atlas = vSource.x > 0.5 ? uIndexAtlasSize : uTextSize * 0.5;
+        vec2 size = floor((vUV.zw-vUV.xy)*atlas + 0.5);
+        return step(0.001,fetchIndex(uv,size,floor(vUV.xy*atlas+0.5)));
+    }
+    if (vSource.x > 1.5) return texture(uRGBAAtlas,vec3(toTexture(uv),vSource.y)).a;
+    return texture(uDiffuse,toTexture(uv)).a;
+}
+
+float softMask(vec2 uv) {
+    vec2 r = vPenumbra.xy;
+    vec2 x = vec2(r.x,0.0), y = vec2(0.0,r.y);
+    float center = silhouette(uv);
+    float crossSum = silhouette(uv+x)+silhouette(uv-x)+silhouette(uv+y)+silhouette(uv-y);
+    vec2 a = 0.68*r, b = vec2(a.x,-a.y);
+    float corners = silhouette(uv+a)+silhouette(uv-a)+silhouette(uv+b)+silhouette(uv-b);
+    return (center*0.2 + (crossSum+corners)*0.1) * vPenumbra.z;
+}
+
 void main(void) {
 
     // Don't render if it's not shown.
@@ -92,7 +115,10 @@ void main(void) {
 
     // Calculate texture
     vec4 textureSample;
-    if (abs(vSource.z + 1.0) > 0.5) { // a palette: not -1
+    if (vShadow < 0.0) {
+        textureSample = vec4(1.0,1.0,1.0,softMask(vTextureCoord));
+    }
+    else if (abs(vSource.z + 1.0) > 0.5) { // a palette: not -1
         textureSample = bilinearSample( vTextureCoord );
     }
     else if (vSource.x > 1.5) {

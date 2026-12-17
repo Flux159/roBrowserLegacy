@@ -114,6 +114,26 @@ let _gl = null;
 let _program = null;
 let _vao = null;
 let _quad = null;
+let _terrain = null;
+const TERRAIN_UNIT = 4;
+
+// Share one strip between all projected instances. Degenerate triangles
+// join the rows. Ordinary sprites still draw the first four vertices.
+const grid = [];
+const divisions = 8;
+function vertex(x, y) {
+	const u = x / divisions,
+		v = y / divisions;
+	grid.push(u - 0.5, 0.5 - v, u, v);
+}
+for (let y = 0; y < divisions; y++) {
+	if (y) vertex(0, y);
+	for (let x = 0; x <= divisions; x++) {
+		vertex(x, y);
+		vertex(x, y + 1);
+	}
+	if (y < divisions - 1) vertex(divisions, y + 1);
+}
 let _instanceBuffer = null;
 let _upload = new Float32Array(0);
 let _active = false;
@@ -144,7 +164,25 @@ function init(gl) {
 	gl.bindBuffer(gl.ARRAY_BUFFER, _quad);
 	gl.bufferData(
 		gl.ARRAY_BUFFER,
-		new Float32Array([-0.5, +0.5, 0.0, 0.0, +0.5, +0.5, 1.0, 0.0, -0.5, -0.5, 0.0, 1.0, +0.5, -0.5, 1.0, 1.0]),
+		new Float32Array([
+			-0.5,
+			+0.5,
+			0.0,
+			0.0,
+			+0.5,
+			+0.5,
+			1.0,
+			0.0,
+			-0.5,
+			-0.5,
+			0.0,
+			1.0,
+			+0.5,
+			-0.5,
+			1.0,
+			1.0,
+			...grid
+		]),
 		gl.STATIC_DRAW
 	);
 	_instanceBuffer = gl.createBuffer();
@@ -196,6 +234,20 @@ class SpriteBatch {
 	 * @type {boolean} set false to draw every sprite on its own (Config `spriteBatching`)
 	 */
 	static enabled = true;
+
+	// One RGBA texel per GND tile, matching its four vertex heights.
+	static setTerrain(gl, data) {
+		if (_terrain) gl.deleteTexture(_terrain);
+		_terrain = null;
+		if (!data?.cellHeights) return;
+		_terrain = gl.createTexture();
+		const previous = gl.getParameter(gl.TEXTURE_BINDING_2D);
+		gl.bindTexture(gl.TEXTURE_2D, _terrain);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+		gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, data.width, data.height, 0, gl.RGBA, gl.FLOAT, data.cellHeights);
+		gl.bindTexture(gl.TEXTURE_2D, previous);
+	}
 
 	/**
 	 * @type {number} queue ids, for record()
@@ -312,6 +364,7 @@ class SpriteBatch {
 		_program = null;
 		_vao = null;
 		_quad = null;
+		_terrain = null;
 		_instanceBuffer = null;
 		_active = false;
 		_queues[QUEUE_SHADOW].clear();
@@ -419,6 +472,10 @@ class SpriteBatch {
 		gl.uniform1i(uniform.uRGBAAtlas, SpriteAtlas.UNIT_RGBA);
 		gl.uniform1i(uniform.uPaletteAtlas, SpriteAtlas.UNIT_PALETTES);
 
+		gl.uniform1i(uniform.uTerrain, TERRAIN_UNIT);
+		gl.uniform1i(uniform.uHasTerrain, !!_terrain);
+		gl.activeTexture(gl.TEXTURE0 + TERRAIN_UNIT);
+		gl.bindTexture(gl.TEXTURE_2D, _terrain);
 		const atlas = SpriteAtlas.textures;
 		gl.uniform2f(uniform.uIndexAtlasSize, atlas.indexSize, atlas.indexSize);
 		gl.activeTexture(gl.TEXTURE0 + SpriteAtlas.UNIT_INDEX);
@@ -479,7 +536,13 @@ class SpriteBatch {
 				}
 
 				pointInstances(base + run.start);
-				gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, run.count);
+				const projected = run.blendOne === SpriteBatch.MULTIPLY;
+				gl.drawArraysInstanced(
+					gl.TRIANGLE_STRIP,
+					projected ? 4 : 0,
+					projected ? grid.length / 4 : 4,
+					run.count
+				);
 				draws++;
 			}
 		};

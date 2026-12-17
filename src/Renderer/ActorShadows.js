@@ -33,7 +33,7 @@ export function defaults(light) {
 	return {
 		mode: 'projected',
 		color: environmentColor(light),
-		opacity: 0.32,
+		opacity: 0.6,
 		length: 1,
 		directional: directional(light?.direction),
 		points: []
@@ -78,9 +78,18 @@ export function override(base, value) {
 	return next;
 }
 
-export function project(settings, position, altitude, cell) {
+// A small lead prevents flicker near a tie. Identify lamps by world position,
+// since the mod may reorder its visible sources between frames.
+const FADE_MS = 200;
+export function project(settings, position, altitude, cell, previous) {
+	const tick = settings.tick;
+	if (previous && !(tick >= previous.tick && tick - previous.tick < 300)) {
+		previous = null;
+	}
 	const { directional: sun, points, length, color, opacity } = settings;
 	let strength = sun?.strength ?? 0;
+	let source = null;
+	let rank = strength * (previous?.source === null ? 1.1 : 1);
 	let dx = sun?.toward[0] ?? 0;
 	let dz = sun?.toward[2] ?? 0;
 	let height = -(sun?.toward[1] ?? 0);
@@ -93,7 +102,12 @@ export function project(settings, position, altitude, cell) {
 		const x = point.world[0] - (position[0] + 0.5);
 		const z = point.world[2] - (position[1] + 0.5);
 		const power = point.strength * (1 - (x * x + h * h + z * z) / (point.radius * point.radius));
-		if (power > strength) {
+		const last = previous?.source;
+		const same = last && last[0] === point.world[0] && last[1] === point.world[1] && last[2] === point.world[2];
+		const score = power * (same ? 1.1 : 1);
+		if (score > rank) {
+			source = point.world;
+			rank = score;
 			strength = power;
 			height = h;
 			dx = x;
@@ -111,7 +125,9 @@ export function project(settings, position, altitude, cell) {
 	const u = position[0] + 0.5 - Math.floor(position[0] + 0.5);
 	const v = position[1] + 0.5 - Math.floor(position[1] + 0.5);
 	const twist = cell[3] - cell[2] - cell[1] + cell[0];
-	return {
+	const cast = {
+		source,
+		tick,
 		dx: dx * scale,
 		dz: dz * scale,
 		altitude,
@@ -121,4 +137,24 @@ export function project(settings, position, altitude, cell) {
 		color,
 		opacity: opacity * strength
 	};
+	if (!previous) return cast;
+
+	// Fade two silhouettes rather than rotating a shadow through an unlit
+	// direction. Only one extra instance is needed during a handover.
+	const cosine =
+		(previous.dx * cast.dx + previous.dz * cast.dz) /
+		(Math.hypot(previous.dx, previous.dz) * Math.hypot(cast.dx, cast.dz));
+	let fade = previous.fade;
+	if (cosine < 0.94 || Math.hypot(previous.dx - cast.dx, previous.dz - cast.dz) > 0.45) {
+		const old = previous.from?.opacity > previous.opacity ? previous.from : previous;
+		fade = { start: tick, dx: old.dx, dz: old.dz, opacity: previous.opacity + (previous.from?.opacity ?? 0) };
+	}
+	if (fade && tick - fade.start < FADE_MS) {
+		const t = (tick - fade.start) / FADE_MS;
+		const mix = t * t * (3 - 2 * t);
+		cast.fade = fade;
+		cast.from = { dx: fade.dx, dz: fade.dz, opacity: fade.opacity * (1 - mix) };
+		cast.opacity *= mix;
+	}
+	return cast;
 }

@@ -325,7 +325,9 @@ describe('SpriteBatch', () => {
 
 		// Its vertex array reads a quad made on the restored context, not
 		// SpriteRenderer's, which still dates from before the loss
-		const quadData = calls.findIndex(c => c[0] === 'bufferData' && c[2].length === 16);
+		const quadData = calls.findIndex(c => c[0] === 'bufferData' && c[3] === 'STATIC_DRAW');
+		// Four sprite vertices, then 8 strips of 18 vertices with 7 pairs of joins.
+		expect(calls[quadData][2]).toHaveLength(4 * (4 + 8 * 18 + 7 * 2));
 		expect(quadData).toBeGreaterThan(-1);
 		const quad = calls[quadData - 1][2];
 		const vao = calls.findIndex(c => c[0] === 'bindVertexArray' && c[1]);

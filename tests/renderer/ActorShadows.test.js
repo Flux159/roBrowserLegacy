@@ -10,7 +10,7 @@ describe('actor shadows', () => {
 	it('projects away from vanilla light and anchors to ground at actor height', () => {
 		const frame = MapHooks.actorShadows(light);
 		expect(frame.mode).toBe('projected');
-		expect(draw(frame)).toMatchObject({ dx: -0.5, altitude: 3, lift: 0, opacity: 0.32, color: [0, 0, 0] });
+		expect(draw(frame)).toMatchObject({ dx: -0.5, altitude: 3, lift: 0, opacity: 0.6, color: [0, 0, 0] });
 		expect(draw(frame, 0, [0, 1, 2, 3])).toMatchObject({ slopeX: 1, slopeZ: 2 });
 		expect(draw(MapHooks.actorShadows({ direction: [-1, -0.01, 0] })).dx).toBe(2.5);
 		for (const direction of [undefined, [0, -1, 0], [1, 1, 0], [NaN, -1, 0]]) {
@@ -49,12 +49,42 @@ describe('actor shadows', () => {
 		});
 		try {
 			const frame = MapHooks.actorShadows(light);
-			expect(draw(frame)).toMatchObject({ dx: -1, opacity: 0.16 });
+			expect(draw(frame)).toMatchObject({ dx: -1, opacity: 0.3 });
 			expect(draw(frame, 4).dx).toBe(1);
 			expect(draw(frame, 9)).toBeNull();
 		} finally {
 			remove();
 		}
+	});
+
+	it('keeps near ties stable, then fades between opposite lights without collapsing at the midpoint', () => {
+		const frame = MapHooks.actorShadows(light);
+		frame.directional = null;
+		frame.points = [
+			{ world: [-1.5, -5, 0.5], radius: 8, strength: 0.8 },
+			{ world: [2.5, -5, 0.5], radius: 8, strength: 0.79 }
+		];
+		function sample(tick, previous) {
+			return project({ ...frame, tick }, [0, 0, 3], 3, flat, previous);
+		}
+		const first = sample(0);
+		frame.points[1].strength = 0.81;
+		frame.points.reverse();
+		const stable = sample(16, first);
+		expect(stable.dx).toBe(1);
+		frame.points[0].strength = 1;
+		const start = sample(32, stable);
+		expect(start.from.dx).toBe(1);
+		expect(start.opacity).toBe(0);
+		const mid = sample(132, start);
+		expect(mid.dx).toBe(-1);
+		expect(mid.from.dx).toBe(1);
+		expect(mid.opacity).toBeCloseTo(0.2625);
+		expect(mid.from.opacity).toBeCloseTo(first.opacity / 2);
+		const end = sample(240, mid);
+		expect(end.from).toBeUndefined();
+		expect(end.opacity).toBeCloseTo(0.525);
+		expect(sample(900, first).from).toBeUndefined();
 	});
 
 	it('merges by field, snapshots RGB, handles invalid input and restores vanilla on disposal', () => {

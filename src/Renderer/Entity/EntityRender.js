@@ -372,6 +372,7 @@ const renderEntity = (function renderEntityClosure() {
 		const self = this;
 
 		// Only the primary, visible sprite layers participate in the projection.
+		const previousCast = this._actorShadow;
 		this._actorShadow = null;
 		const settings = SpriteRenderer.actorShadows;
 		const actor =
@@ -391,7 +392,8 @@ const renderEntity = (function renderEntityClosure() {
 				settings,
 				this.position,
 				Altitude.getCellHeight(x, y),
-				Altitude.getCell(x + 0.5, y + 0.5)
+				Altitude.getCell(x + 0.5, y + 0.5),
+				previousCast
 			);
 		}
 		if (eligible && enabled && !this._actorShadow) {

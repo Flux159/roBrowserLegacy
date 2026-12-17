@@ -33,6 +33,7 @@ import GR2ModelRenderer from 'Renderer/GR2/GR2ModelRenderer.js';
 import Sounds from 'Renderer/Map/Sounds.js';
 import Effects from 'Renderer/Map/Effects.js';
 import SpriteRenderer from 'Renderer/SpriteRenderer.js';
+import SpriteBatch from 'Renderer/SpriteBatch.js';
 import EffectManager from 'Renderer/EffectManager.js';
 import SignboardManager from 'Renderer/SignboardManager.js';
 import ScreenEffectManager from 'Renderer/ScreenEffectManager.js';
@@ -292,6 +293,7 @@ class MapRenderer {
 		Sounds.free();
 		Effects.free();
 		MapHooks.mapFree(gl);
+		SpriteBatch.setTerrain(gl, null);
 		Ground.free(gl);
 		Water.free(gl);
 		Models.free(gl);
@@ -414,6 +416,7 @@ class MapRenderer {
 
 		//Render Entities (no effects)
 		SpriteRenderer.actorShadows = MapHooks.actorShadows(light);
+		SpriteRenderer.actorShadows.tick = tick;
 		try {
 			EntityManager.render(gl, modelView, projection, fog, false);
 		} finally {
@@ -602,6 +605,7 @@ function onGroundComplete(data) {
 	this.water.vertCount = data.waterVertCount;
 
 	Ground.init(gl, data);
+	SpriteBatch.setTerrain(gl, data);
 	Water.init(gl, this.water);
 
 	// Point lights in world space, the same translation RSW models get

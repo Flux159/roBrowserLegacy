@@ -14,6 +14,7 @@ in vec4 aAngleDepthShadowCap; // angle (degrees), depth, shadow, full plane dept
 in vec4 aSource;          // where the pixels are, atlas layer, palette row (see SpriteBatch.js)
 
 out vec2 vTextureCoord;
+out vec3 vPenumbra;
 out float vBillboardZ;     // depth candidates, see SpriteRenderer.vs
 out float vPlaneZ;
 flat out vec4 vUV;
@@ -24,6 +25,18 @@ flat out vec3 vSource;    // source, atlas layer, palette row
 uniform mat4 uModelViewMat;
 uniform mat4 uViewModelMat;
 uniform mat4 uProjectionMat;
+
+uniform sampler2D uTerrain;
+uniform bool uHasTerrain;
+
+// Same 0-3 diagonal as Loaders/Ground.js. A tile spans two walk cells.
+float surface(vec2 p) {
+    vec2 grid = clamp(p * 0.5, vec2(0.0), vec2(textureSize(uTerrain,0)) - 0.001);
+    vec4 h = texelFetch(uTerrain, ivec2(grid), 0);
+    vec2 f = fract(grid);
+    return h.x * (1.0-max(f.x,f.y)) + h.w * min(f.x,f.y)
+        + h.y * max(f.x-f.y,0.0) + h.z * max(f.y-f.x,0.0);
+}
 
 uniform float uCameraZoom;
 uniform bool  uDisableDepthCorrection;
@@ -63,26 +76,46 @@ void main(void) {
     float angle = -aAngleDepthShadowCap.x / 180.0 * 3.14159265358979;
     float c = cos(angle);
     float s = sin(angle);
-    vec2 scaled = aPosition * aOffsetSize.zw;
+    bool projected = aAngleDepthShadowCap.w < 0.0;
+    // Keep room for the filter beyond the silhouette's texture rectangle.
+    vec2 padding = projected ? min(vec2(0.25), 0.085 / max(abs(aOffsetSize.zw), vec2(0.001))) : vec2(0.0);
+    vec2 scaled = aPosition * (1.0 + 2.0 * padding) * aOffsetSize.zw;
     vec4 position = vec4( c * scaled.x - s * scaled.y, s * scaled.x + c * scaled.y, 0.0, 1.0 );
     position.x   += aOffsetSize.x;
     position.y   -= aOffsetSize.y + 0.5;
 
-    vTextureCoord = aTextureCoord;
+    vTextureCoord = mix(-padding, 1.0 + padding, aTextureCoord);
+    vPenumbra = vec3(0.0);
     vUV = aUV;
     vColor = aColor;
     vSource = aSource.xyz;
 
-    if (aAngleDepthShadowCap.w < 0.0) {
-        // A light-facing cutout intersected with the ground plane at the feet.
+    if (projected) {
         // Keep its width across the light, even when viewed down the cast direction.
         vec2 run = vec2(aPositionZIndex.w, aAngleDepthShadowCap.y);
         vec2 slope = vec2(aAngleDepthShadowCap.z, aSource.w);
         vec2 across = normalize(vec2(-run.y, run.x)) * position.x;
         float travel = (position.y + dot(slope, across)) / max(0.35, 1.0 - dot(slope, run));
+        vec2 origin = aPositionZIndex.xy + 0.5;
         vec2 delta = across + run * travel;
-        vec2 ground = aPositionZIndex.xy + 0.5 + delta;
-        float y = -aPositionZIndex.z + dot(slope, delta) - 0.045;
+        float base = -aPositionZIndex.z;
+        float y = base + dot(slope, delta);
+        float visibility = 1.0;
+        // A bridge or raised model can sit well above the terrain. Preserve
+        // the walk plane there. Otherwise refine the ray on the visible mesh.
+        if (uHasTerrain && abs(surface(origin)-base) < 0.45) {
+            float groundY = surface(origin + delta);
+            float error = groundY - y;
+            travel += clamp(error, -0.5, 0.5) * 0.65;
+            delta = across + run * travel;
+            y = surface(origin + delta);
+            // Fade out at discontinuities instead of painting a cliff below.
+            visibility = 1.0 - smoothstep(0.5, 1.2, abs(y - base - dot(slope, delta)));
+        }
+        vec2 ground = origin + delta;
+        y -= 0.045;
+        float spread = 0.018 + 0.058 * smoothstep(0.0, 2.8, max(position.y,0.0));
+        vPenumbra = vec3(spread / max(abs(aOffsetSize.zw), vec2(0.001)), visibility);
         gl_Position = uProjectionMat * uModelViewMat * vec4(ground.x, y, ground.y, 1.0);
         vBillboardZ = gl_Position.z;
         vPlaneZ = gl_Position.z;
