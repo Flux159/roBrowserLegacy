@@ -110,8 +110,19 @@ void main(void) {
     float fragDepth = min(vBillboardZ, vPlaneZ) * gl_FragCoord.w * 0.5 + 0.5;
     gl_FragDepth    = fragDepth;
 
+    // A projected shadow filters the existing receiver. Fade to neutral
+    // transmission in fog and leave framebuffer alpha untouched.
+    if (vShadow < 0.0) {
+        float coverage = textureSample.a * vColor.a;
+        if (uFogUse) {
+            coverage *= 1.0 - smoothstep(uFogNear, uFogFar, fragDepth / gl_FragCoord.w);
+        }
+        fragColor = vec4(mix(vec3(1.0), vColor.rgb, coverage), 1.0);
+        return;
+    }
+
     // Apply shadow, apply color
-    textureSample.rgb = vShadow < 0.0 ? vec3(1.0) : textureSample.rgb * vShadow;
+    textureSample.rgb   *= vShadow;
     fragColor   = textureSample * vColor;
 
     // Fog feature

@@ -18,6 +18,25 @@ describe('actor shadows', () => {
 		}
 	});
 
+	it('uses the live ground ambient term unless an explicit shadow tint wins', () => {
+		const map = { ...light, ambient: [0.5, 0.25, 0], diffuse: [1, 1, 1], env: [1, 0.5, 0.25] };
+		expect(MapHooks.actorShadows(map).color).toEqual([0.5, 0.125, 0]);
+		const remove = MapHooks.register({
+			light: () => ({ ambient: [0, 0.25, 0.75] }),
+			actorShadows: () => ({ opacity: 0.6 })
+		});
+		const black = MapHooks.register({ actorShadows: () => ({ color: [0, 0, 0] }) });
+		try {
+			expect(MapHooks.actorShadows(MapHooks.light(map)).color).toEqual([0, 0, 0]);
+			black();
+			expect(MapHooks.actorShadows(MapHooks.light(map)).color).toEqual([0, 0.25, 0.75]);
+			expect(MapHooks.actorShadows({ ...map, ambient: [0, 0, 0] }).color).toEqual([0, 0, 0]);
+		} finally {
+			remove();
+			black();
+		}
+	});
+
 	it('moves the projection across a local light, rejects range and sources below the feet', () => {
 		const remove = MapHooks.register({
 			actorShadows: () => ({

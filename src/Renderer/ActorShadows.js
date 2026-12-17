@@ -17,10 +17,22 @@ function directional(toward, strength = 1) {
 	return { toward: Array.from(toward), strength };
 }
 
+// Match the indirect term in Ground.fs after map lighting hooks. This is
+// a transmission factor, so a dark receiver cannot be brightened by a shadow.
+function environmentColor(light) {
+	const env = vector(light?.env) ? light.env : null;
+	const ambient = vector(light?.ambient) ? light.ambient : null;
+	const clamp = v => Math.max(0, Math.min(1, v));
+	return [0, 1, 2].map(i => {
+		const sky = clamp(env?.[i] ?? 1);
+		return ambient ? clamp(ambient[i]) * sky : env ? sky : 0;
+	});
+}
+
 export function defaults(light) {
 	return {
 		mode: 'projected',
-		color: [0, 0, 0],
+		color: environmentColor(light),
 		opacity: 0.32,
 		length: 1,
 		directional: directional(light?.direction),

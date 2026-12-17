@@ -202,6 +202,7 @@ class SpriteBatch {
 	 */
 	static SHADOW = QUEUE_SHADOW;
 	static MAIN = QUEUE_MAIN;
+	static MULTIPLY = 'multiply';
 
 	/**
 	 * @type {number} sources and palettes, for the sprite's instance values
@@ -327,7 +328,7 @@ class SpriteBatch {
 	 * @param {WebGLTexture|null} palette - its own palette texture (PALETTE_OWN), or null
 	 * @param {number} textSizeX - uTextSize, for its own texture and palette
 	 * @param {number} textSizeY
-	 * @param {boolean|null} blendOne - additive blend, or null for unchanged
+	 * @param {boolean|string|null} blendOne - additive, MULTIPLY for projected shadows, or null for unchanged
 	 * @param {boolean} depthTest
 	 * @param {boolean} depthMask
 	 * @param {boolean} noCorrection - disable the depth correction
@@ -452,7 +453,11 @@ class SpriteBatch {
 				}
 				if (run.blendOne !== null && run.blendOne !== _glState.blendOne) {
 					_glState.blendOne = run.blendOne;
-					gl.blendFunc(gl.SRC_ALPHA, run.blendOne ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA);
+					if (run.blendOne === SpriteBatch.MULTIPLY) {
+						gl.blendFuncSeparate(gl.ZERO, gl.SRC_COLOR, gl.ZERO, gl.ONE);
+					} else {
+						gl.blendFunc(gl.SRC_ALPHA, run.blendOne ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA);
+					}
 				}
 				if (run.noCorrection !== noCorrection) {
 					gl.uniform1i(uniform.uDisableDepthCorrection, (noCorrection = run.noCorrection));

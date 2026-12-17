@@ -214,7 +214,7 @@ function RecordCanvas3D(isBlendModeOne, cast) {
 			palette,
 			image.size[0],
 			image.size[1],
-			false,
+			SpriteBatch.MULTIPLY,
 			true,
 			false,
 			true
