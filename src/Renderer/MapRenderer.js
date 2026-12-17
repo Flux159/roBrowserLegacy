@@ -413,7 +413,12 @@ class MapRenderer {
 		EffectManager.render(gl, modelView, projection, fog, tick, true);
 
 		//Render Entities (no effects)
-		EntityManager.render(gl, modelView, projection, fog, false);
+		SpriteRenderer.actorShadows = MapHooks.actorShadows(light);
+		try {
+			EntityManager.render(gl, modelView, projection, fog, false);
+		} finally {
+			SpriteRenderer.actorShadows = null;
+		}
 
 		// Depth-only pass so the water covers the submerged part of entities standing in it
 		EntityManager.renderWaterDepth(gl, modelView, projection, fog);

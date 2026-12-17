@@ -30,6 +30,7 @@
  *                        original's, in that space
  *   light(light)         the sun and sky to use this frame, or null for the
  *                        map's: { ambient: [r,g,b], diffuse: [r,g,b] }
+ *   actorShadows()       partial ActorShadows settings before the entity pass
  *   free(gl)             the map is going away, or the hook is: let go of
  *                        everything made with gl
  *
@@ -38,6 +39,8 @@
  *
  * This file is part of ROBrowser, (http://www.robrowser.com/).
  */
+
+import { defaults, override } from './ActorShadows.js';
 
 const _hooks = [];
 let _gl = null;
@@ -116,7 +119,10 @@ function mapFree(gl) {
 }
 
 function modelKey(name) {
-	return String(name).replace(/\\/g, '/').replace(/^data\/model\//i, '').toLowerCase();
+	return String(name)
+		.replace(/\\/g, '/')
+		.replace(/^data\/model\//i, '')
+		.toLowerCase();
 }
 
 /** Every model some hook draws itself, for the map loader. */
@@ -206,4 +212,20 @@ function light(mapLight) {
 	return _litView;
 }
 
-export default { register, mapReady, mapFree, stage, replaces, light, modelNames, modelsReady };
+// Registered order, last valid value per field wins. Rebuild every frame so
+// unloading a hook or returning null immediately restores earlier settings.
+function actorShadows(mapLight) {
+	let settings = defaults(mapLight);
+	for (const hook of _hooks.slice()) {
+		try {
+			if (typeof hook.actorShadows === 'function') {
+				settings = override(settings, hook.actorShadows());
+			}
+		} catch (error) {
+			fail(hook, 'actorShadows', error);
+		}
+	}
+	return settings;
+}
+
+export default { actorShadows, register, mapReady, mapFree, stage, replaces, light, modelNames, modelsReady };

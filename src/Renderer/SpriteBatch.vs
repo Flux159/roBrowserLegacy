@@ -11,7 +11,7 @@ in vec4 aOffsetSize;      // xy offset, zw size (both in world units)
 in vec4 aColor;
 in vec4 aUV;              // xy top-left, zw bottom-right, in the texture
 in vec4 aAngleDepthShadowCap; // angle (degrees), depth, shadow, full plane depth (0/1)
-in vec3 aSource;          // where the pixels are, atlas layer, palette row (see SpriteBatch.js)
+in vec4 aSource;          // where the pixels are, atlas layer, palette row (see SpriteBatch.js)
 
 out vec2 vTextureCoord;
 out float vBillboardZ;     // depth candidates, see SpriteRenderer.vs
@@ -68,6 +68,28 @@ void main(void) {
     position.x   += aOffsetSize.x;
     position.y   -= aOffsetSize.y + 0.5;
 
+    vTextureCoord = aTextureCoord;
+    vUV = aUV;
+    vColor = aColor;
+    vSource = aSource.xyz;
+
+    if (aAngleDepthShadowCap.w < 0.0) {
+        // A light-facing cutout intersected with the ground plane at the feet.
+        // Keep its width across the light, even when viewed down the cast direction.
+        vec2 run = vec2(aPositionZIndex.w, aAngleDepthShadowCap.y);
+        vec2 slope = vec2(aAngleDepthShadowCap.z, aSource.w);
+        vec2 across = normalize(vec2(-run.y, run.x)) * position.x;
+        float travel = (position.y + dot(slope, across)) / max(0.35, 1.0 - dot(slope, run));
+        vec2 delta = across + run * travel;
+        vec2 ground = aPositionZIndex.xy + 0.5 + delta;
+        float y = -aPositionZIndex.z + dot(slope, delta) - 0.045;
+        gl_Position = uProjectionMat * uModelViewMat * vec4(ground.x, y, ground.y, 1.0);
+        vBillboardZ = gl_Position.z;
+        vPlaneZ = gl_Position.z;
+        vShadow = -1.0;
+        return;
+    }
+
     mat4 modelView = Project(uModelViewMat, aPositionZIndex.xyz);
     vec4 viewPosition = modelView * position;
     vec4 viewCenter   = modelView * vec4( 0.0, 0.0, 0.0, 1.0 );
@@ -108,9 +130,5 @@ void main(void) {
     vPlaneZ       = planeZ - zOffset;
     gl_Position.z = min(vBillboardZ, vPlaneZ);
 
-    vTextureCoord = aTextureCoord;
-    vUV     = aUV;
-    vColor  = aColor;
     vShadow = aAngleDepthShadowCap.z;
-    vSource = aSource;
 }

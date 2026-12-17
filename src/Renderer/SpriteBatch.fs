@@ -111,7 +111,7 @@ void main(void) {
     gl_FragDepth    = fragDepth;
 
     // Apply shadow, apply color
-    textureSample.rgb   *= vShadow;
+    textureSample.rgb = vShadow < 0.0 ? vec3(1.0) : textureSample.rgb * vShadow;
     fragColor   = textureSample * vColor;
 
     // Fog feature

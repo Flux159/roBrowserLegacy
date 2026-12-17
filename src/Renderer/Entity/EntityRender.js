@@ -24,6 +24,7 @@ import glMatrix from 'Utils/gl-matrix.js';
 import Camera from 'Renderer/Camera.js';
 import Client from 'Core/Client.js';
 import StatusConst from 'DB/Status/StatusState.js';
+import { project } from 'Renderer/ActorShadows.js';
 import SpriteRenderer from 'Renderer/SpriteRenderer.js';
 import Ground from 'Renderer/Map/Ground.js';
 import Altitude from 'Renderer/Map/Altitude.js';
@@ -370,8 +371,30 @@ const renderEntity = (function renderEntityClosure() {
 		const behind = direction > 1 && direction < 6;
 		const self = this;
 
-		// Render shadow (shadow isn't render when player is sit or dead).
-		if (action !== this.ACTION.DIE && action !== this.ACTION.SIT && this.job !== 45 && !this.hideShadow) {
+		// Only the primary, visible sprite layers participate in the projection.
+		this._actorShadow = null;
+		const settings = SpriteRenderer.actorShadows;
+		const actor =
+			this.objecttype === Entity.TYPE_PC ||
+			this.objecttype === Entity.TYPE_DISGUISED ||
+			(this.objecttype >= Entity.TYPE_MOB && this.objecttype <= Entity.TYPE_ELEM) ||
+			this.objecttype === Entity.TYPE_NPC2 ||
+			this.objecttype === Entity.TYPE_NPC_ABR ||
+			this.objecttype === Entity.TYPE_NPC_BIONIC;
+		const eligible =
+			action !== this.ACTION.DIE && action !== this.ACTION.SIT && this.job !== 45 && !this.hideShadow;
+		const enabled =
+			!actor || (settings?.mode !== 'off' && !(settings?.mode === 'projected' && settings.opacity === 0));
+		if (eligible && enabled && actor && settings?.mode === 'projected' && SpriteRenderer.batching) {
+			const [x, y] = this.position;
+			this._actorShadow = project(
+				settings,
+				this.position,
+				Altitude.getCellHeight(x, y),
+				Altitude.getCell(x + 0.5, y + 0.5)
+			);
+		}
+		if (eligible && enabled && !this._actorShadow) {
 			SpriteRenderer.zIndex = -1;
 			// Shadow is base on gat height
 			SpriteRenderer.position[0] = this.position[0];
@@ -1001,9 +1024,12 @@ const renderElement = (function renderElementClosure() {
 			isBUNSIN ? 5 : isHALLUCINATIONWALK ? 3 : entity._blurType || 1
 		);
 
-		// Render all frames
+		const cast =
+			type === 'body' || type === 'head' || type === 'robe' || type === 'weapon' || type === 'shield'
+				? entity._actorShadow
+				: null;
 		for (let i = 0, count = layers.length; i < count; ++i) {
-			entity.renderLayer(layers[i], spr, pal, files.size, _position, type, isBlendModeOne);
+			entity.renderLayer(layers[i], spr, pal, files.size, _position, type, isBlendModeOne, cast);
 		}
 
 		if (is_main && type === 'body' && entity.waterDepthFrame === null) {
@@ -1210,8 +1236,9 @@ function calcAnimation(entity, act, type, tick) {
  * @param {Array} pos [x,y] where to render the sprite
  * @param {string} type
  * @param {boolean} isBlendModeOne
+ * @param {object} [cast] ground projection for an ordinary sprite layer
  */
-function renderLayer(layer, spr, pal, size, pos, type, isBlendModeOne) {
+function renderLayer(layer, spr, pal, size, pos, type, isBlendModeOne, cast) {
 	// If there is nothing to render
 	if (layer.index < 0) {
 		return;
@@ -1300,7 +1327,7 @@ function renderLayer(layer, spr, pal, size, pos, type, isBlendModeOne) {
 	SpriteRenderer.image.frame = frame;
 
 	// Draw Sprite
-	SpriteRenderer.render(isBlendModeOne);
+	SpriteRenderer.render(isBlendModeOne, cast);
 }
 
 /**

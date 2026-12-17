@@ -1,0 +1,112 @@
+/**
+ * Frame settings and a single dominant light per actor. World Y points down.
+ * Keep this independent of the sprite files and any particular map hook.
+ */
+const unit = n => Number.isFinite(n) && n >= 0 && n <= 1;
+const vector = v =>
+	(Array.isArray(v) || ArrayBuffer.isView(v)) &&
+	v.length === 3 &&
+	Number.isFinite(v[0]) &&
+	Number.isFinite(v[1]) &&
+	Number.isFinite(v[2]);
+
+function directional(toward, strength = 1) {
+	if (!vector(toward) || toward[1] >= 0 || !unit(strength)) {
+		return null;
+	}
+	return { toward: Array.from(toward), strength };
+}
+
+export function defaults(light) {
+	return {
+		mode: 'projected',
+		color: [0, 0, 0],
+		opacity: 0.32,
+		length: 1,
+		directional: directional(light?.direction),
+		points: []
+	};
+}
+
+// Snapshot validated data once. No mod callbacks or references in the actor loop.
+export function override(base, value) {
+	if (!value || typeof value !== 'object') {
+		return base;
+	}
+	const { mode, color, opacity, length, directional: sun, points } = value;
+	const next = { ...base };
+	if (['projected', 'classic', 'off'].includes(mode)) {
+		next.mode = mode;
+	}
+	if (vector(color) && Array.from(color).every(unit)) {
+		next.color = Array.from(color);
+	}
+	if (unit(opacity)) {
+		next.opacity = opacity;
+	}
+	if (Number.isFinite(length) && length > 0 && length <= 4) {
+		next.length = length;
+	}
+	if (sun === null) {
+		next.directional = null;
+	} else if (sun) {
+		next.directional = directional(sun.toward, sun.strength) ?? base.directional;
+	}
+	if (Array.isArray(points) && points.length <= 16) {
+		const valid = [];
+		for (const point of points) {
+			const { world, radius, strength = 1 } = point ?? {};
+			if (!vector(world) || !Number.isFinite(radius) || radius <= 0 || !unit(strength)) {
+				return next;
+			}
+			valid.push({ world: Array.from(world), radius, strength });
+		}
+		next.points = valid;
+	}
+	return next;
+}
+
+export function project(settings, position, altitude, cell) {
+	const { directional: sun, points, length, color, opacity } = settings;
+	let strength = sun?.strength ?? 0;
+	let dx = sun?.toward[0] ?? 0;
+	let dz = sun?.toward[2] ?? 0;
+	let height = -(sun?.toward[1] ?? 0);
+
+	for (const point of points) {
+		const h = -altitude - point.world[1];
+		if (h <= 0) {
+			continue;
+		}
+		const x = point.world[0] - (position[0] + 0.5);
+		const z = point.world[2] - (position[1] + 0.5);
+		const power = point.strength * (1 - (x * x + h * h + z * z) / (point.radius * point.radius));
+		if (power > strength) {
+			strength = power;
+			height = h;
+			dx = x;
+			dz = z;
+		}
+	}
+
+	const horizontal = Math.hypot(dx, dz);
+	// No usable light or directly overhead: retain the original contact shadow.
+	if (strength <= 0 || horizontal <= height * 0.04) {
+		return null;
+	}
+	const scale = -Math.min(length / height, 2.5 / horizontal);
+	// Tangent to the bilinear GAT surface at the feet.
+	const u = position[0] + 0.5 - Math.floor(position[0] + 0.5);
+	const v = position[1] + 0.5 - Math.floor(position[1] + 0.5);
+	const twist = cell[3] - cell[2] - cell[1] + cell[0];
+	return {
+		dx: dx * scale,
+		dz: dz * scale,
+		altitude,
+		lift: position[2] - altitude,
+		slopeX: cell[1] - cell[0] + twist * v,
+		slopeZ: cell[2] - cell[0] + twist * u,
+		color,
+		opacity: opacity * strength
+	};
+}
