@@ -33,6 +33,7 @@ import GR2ModelRenderer from 'Renderer/GR2/GR2ModelRenderer.js';
 import Sounds from 'Renderer/Map/Sounds.js';
 import Effects from 'Renderer/Map/Effects.js';
 import SpriteRenderer from 'Renderer/SpriteRenderer.js';
+import SpriteBatch from 'Renderer/SpriteBatch.js';
 import EffectManager from 'Renderer/EffectManager.js';
 import SignboardManager from 'Renderer/SignboardManager.js';
 import ScreenEffectManager from 'Renderer/ScreenEffectManager.js';
@@ -103,6 +104,7 @@ class MapRenderer {
 	 */
 	static sounds = null;
 	static lights = [];
+	static actorLights = [];
 
 	/**
 	 * @var {array} Effects object list
@@ -292,6 +294,8 @@ class MapRenderer {
 		Sounds.free();
 		Effects.free();
 		MapHooks.mapFree(gl);
+		SpriteBatch.setTerrain(gl, null);
+		SpriteBatch.setWalkSurface(gl, null);
 		Ground.free(gl);
 		Water.free(gl);
 		Models.free(gl);
@@ -315,6 +319,7 @@ class MapRenderer {
 		this.water = null;
 		this.sounds = null;
 		this.lights = [];
+		this.actorLights = [];
 		this.effects = null;
 	}
 
@@ -413,7 +418,13 @@ class MapRenderer {
 		EffectManager.render(gl, modelView, projection, fog, tick, true);
 
 		//Render Entities (no effects)
-		EntityManager.render(gl, modelView, projection, fog, false);
+		SpriteRenderer.actorShadows = MapHooks.actorShadows(light, MapRenderer.actorLights);
+		SpriteRenderer.actorShadows.tick = tick;
+		try {
+			EntityManager.render(gl, modelView, projection, fog, false);
+		} finally {
+			SpriteRenderer.actorShadows = null;
+		}
 
 		// Depth-only pass so the water covers the submerged part of entities standing in it
 		EntityManager.renderWaterDepth(gl, modelView, projection, fog);
@@ -597,6 +608,7 @@ function onGroundComplete(data) {
 	this.water.vertCount = data.waterVertCount;
 
 	Ground.init(gl, data);
+	SpriteBatch.setTerrain(gl, data);
 	Water.init(gl, this.water);
 
 	// Point lights in world space, the same translation RSW models get
@@ -613,6 +625,12 @@ function onGroundComplete(data) {
 		light.rgb = color.map(v => Math.min(Math.max(v / scale, 0), 1));
 		light.radius = light.range * 0.2;
 	});
+
+	// Native point lights are baked into the scene. A mod supplying
+	// real-time points replaces this list, avoiding duplicate shadows.
+	this.actorLights = this.lights
+		.map(({ world, radius, rgb }) => ({ world, radius, strength: Math.max(...rgb) }))
+		.filter(p => p.strength > 0 && Number.isFinite(p.radius) && p.radius > 0 && p.world.every(Number.isFinite));
 
 	// The map, for hooks (MapHooks.js). Read the live parts through the
 	// functions: textures and walk data may arrive after this.
@@ -682,6 +700,7 @@ function onGroundComplete(data) {
 function onAltitudeComplete(data) {
 	const gl = Renderer.getContext();
 	Altitude.init(data);
+	SpriteBatch.setWalkSurface(gl, data, Altitude.TYPE.WALKABLE);
 	GridSelector.init(gl);
 }
 

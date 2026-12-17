@@ -40,7 +40,8 @@ const mat4 = glMatrix.mat4;
  *  8-11 color
  * 12-15 texture rectangle (u0, v0, u1, v1)
  * 16-19 angle, depth, shadow, full plane depth (0 or 1: the depth mask)
- * 20-23 source (see below), atlas layer, palette row, padding
+ * 20-23 source (see below), atlas layer, palette row, slope Z for projected shadows
+ * Projected instances use slots 3,17 for travel XZ, 18 for slope X and 19 = -1.
  *
  * The source is where the sprite's pixels are: SOURCE_OWN its own texture
  * (the run's), SOURCE_INDEX or SOURCE_RGBA the atlas. The palette row is the
@@ -113,6 +114,49 @@ let _gl = null;
 let _program = null;
 let _vao = null;
 let _quad = null;
+let _terrain = null;
+const TERRAIN_UNIT = 4;
+let _walk = null;
+const WALK_UNIT = 3;
+
+function heightTexture(gl, width, height, values, rgba) {
+	const texture = gl.createTexture();
+	const previous = gl.getParameter(gl.TEXTURE_BINDING_2D);
+	gl.bindTexture(gl.TEXTURE_2D, texture);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+	gl.texImage2D(
+		gl.TEXTURE_2D,
+		0,
+		rgba ? gl.RGBA32F : gl.R32F,
+		width,
+		height,
+		0,
+		rgba ? gl.RGBA : gl.RED,
+		gl.FLOAT,
+		values
+	);
+	gl.bindTexture(gl.TEXTURE_2D, previous);
+	return texture;
+}
+
+// Share one strip between all projected instances. Degenerate triangles
+// join the rows. Ordinary sprites still draw the first four vertices.
+const grid = [];
+const divisions = 8;
+function vertex(x, y) {
+	const u = x / divisions,
+		v = y / divisions;
+	grid.push(u - 0.5, 0.5 - v, u, v);
+}
+for (let y = 0; y < divisions; y++) {
+	if (y) vertex(0, y);
+	for (let x = 0; x <= divisions; x++) {
+		vertex(x, y);
+		vertex(x, y + 1);
+	}
+	if (y < divisions - 1) vertex(divisions, y + 1);
+}
 let _instanceBuffer = null;
 let _upload = new Float32Array(0);
 let _active = false;
@@ -143,7 +187,25 @@ function init(gl) {
 	gl.bindBuffer(gl.ARRAY_BUFFER, _quad);
 	gl.bufferData(
 		gl.ARRAY_BUFFER,
-		new Float32Array([-0.5, +0.5, 0.0, 0.0, +0.5, +0.5, 1.0, 0.0, -0.5, -0.5, 0.0, 1.0, +0.5, -0.5, 1.0, 1.0]),
+		new Float32Array([
+			-0.5,
+			+0.5,
+			0.0,
+			0.0,
+			+0.5,
+			+0.5,
+			1.0,
+			0.0,
+			-0.5,
+			-0.5,
+			0.0,
+			1.0,
+			+0.5,
+			-0.5,
+			1.0,
+			1.0,
+			...grid
+		]),
 		gl.STATIC_DRAW
 	);
 	_instanceBuffer = gl.createBuffer();
@@ -184,7 +246,7 @@ function pointInstances(first) {
 	gl.vertexAttribPointer(attribute.aColor, 4, gl.FLOAT, false, STRIDE, base + 8 * 4);
 	gl.vertexAttribPointer(attribute.aUV, 4, gl.FLOAT, false, STRIDE, base + 12 * 4);
 	gl.vertexAttribPointer(attribute.aAngleDepthShadowCap, 4, gl.FLOAT, false, STRIDE, base + 16 * 4);
-	gl.vertexAttribPointer(attribute.aSource, 3, gl.FLOAT, false, STRIDE, base + 20 * 4);
+	gl.vertexAttribPointer(attribute.aSource, 4, gl.FLOAT, false, STRIDE, base + 20 * 4);
 }
 
 /**
@@ -196,11 +258,33 @@ class SpriteBatch {
 	 */
 	static enabled = true;
 
+	// One RGBA texel per GND tile, matching its four vertex heights.
+	static setTerrain(gl, data) {
+		if (_terrain) gl.deleteTexture(_terrain);
+		_terrain = data?.cellHeights ? heightTexture(gl, data.width, data.height, data.cellHeights, true) : null;
+	}
+
+	// Model stairs and balconies sit above the GND. Their GAT cells give
+	// the tread height and which cells still support a shadow.
+	static setWalkSurface(gl, data, walkable) {
+		if (_walk) gl.deleteTexture(_walk);
+		_walk = null;
+		if (!data?.cells) return;
+		const { cells, width, height } = data;
+		const heights = new Float32Array(width * height);
+		for (let i = 0, j = 0; i < heights.length; i++, j += 5) {
+			heights[i] =
+				cells[j + 4] & walkable ? (cells[j] + cells[j + 1] + cells[j + 2] + cells[j + 3]) * 0.25 : 65536;
+		}
+		_walk = heightTexture(gl, width, height, heights, false);
+	}
+
 	/**
 	 * @type {number} queue ids, for record()
 	 */
 	static SHADOW = QUEUE_SHADOW;
 	static MAIN = QUEUE_MAIN;
+	static MULTIPLY = 'multiply';
 
 	/**
 	 * @type {number} sources and palettes, for the sprite's instance values
@@ -310,6 +394,8 @@ class SpriteBatch {
 		_program = null;
 		_vao = null;
 		_quad = null;
+		_terrain = null;
+		_walk = null;
 		_instanceBuffer = null;
 		_active = false;
 		_queues[QUEUE_SHADOW].clear();
@@ -326,7 +412,7 @@ class SpriteBatch {
 	 * @param {WebGLTexture|null} palette - its own palette texture (PALETTE_OWN), or null
 	 * @param {number} textSizeX - uTextSize, for its own texture and palette
 	 * @param {number} textSizeY
-	 * @param {boolean|null} blendOne - additive blend, or null for unchanged
+	 * @param {boolean|string|null} blendOne - additive, MULTIPLY for projected shadows, or null for unchanged
 	 * @param {boolean} depthTest
 	 * @param {boolean} depthMask
 	 * @param {boolean} noCorrection - disable the depth correction
@@ -417,6 +503,14 @@ class SpriteBatch {
 		gl.uniform1i(uniform.uRGBAAtlas, SpriteAtlas.UNIT_RGBA);
 		gl.uniform1i(uniform.uPaletteAtlas, SpriteAtlas.UNIT_PALETTES);
 
+		gl.uniform1i(uniform.uWalk, WALK_UNIT);
+		gl.uniform1i(uniform.uHasWalk, !!_walk);
+		gl.activeTexture(gl.TEXTURE0 + WALK_UNIT);
+		gl.bindTexture(gl.TEXTURE_2D, _walk);
+		gl.uniform1i(uniform.uTerrain, TERRAIN_UNIT);
+		gl.uniform1i(uniform.uHasTerrain, !!_terrain);
+		gl.activeTexture(gl.TEXTURE0 + TERRAIN_UNIT);
+		gl.bindTexture(gl.TEXTURE_2D, _terrain);
 		const atlas = SpriteAtlas.textures;
 		gl.uniform2f(uniform.uIndexAtlasSize, atlas.indexSize, atlas.indexSize);
 		gl.activeTexture(gl.TEXTURE0 + SpriteAtlas.UNIT_INDEX);
@@ -451,7 +545,11 @@ class SpriteBatch {
 				}
 				if (run.blendOne !== null && run.blendOne !== _glState.blendOne) {
 					_glState.blendOne = run.blendOne;
-					gl.blendFunc(gl.SRC_ALPHA, run.blendOne ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA);
+					if (run.blendOne === SpriteBatch.MULTIPLY) {
+						gl.blendFuncSeparate(gl.ZERO, gl.SRC_COLOR, gl.ZERO, gl.ONE);
+					} else {
+						gl.blendFunc(gl.SRC_ALPHA, run.blendOne ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA);
+					}
 				}
 				if (run.noCorrection !== noCorrection) {
 					gl.uniform1i(uniform.uDisableDepthCorrection, (noCorrection = run.noCorrection));
@@ -473,7 +571,13 @@ class SpriteBatch {
 				}
 
 				pointInstances(base + run.start);
-				gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, run.count);
+				const projected = run.blendOne === SpriteBatch.MULTIPLY;
+				gl.drawArraysInstanced(
+					gl.TRIANGLE_STRIP,
+					projected ? 4 : 0,
+					projected ? grid.length / 4 : 4,
+					run.count
+				);
 				draws++;
 			}
 		};

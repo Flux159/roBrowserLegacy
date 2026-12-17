@@ -11,9 +11,10 @@ in vec4 aOffsetSize;      // xy offset, zw size (both in world units)
 in vec4 aColor;
 in vec4 aUV;              // xy top-left, zw bottom-right, in the texture
 in vec4 aAngleDepthShadowCap; // angle (degrees), depth, shadow, full plane depth (0/1)
-in vec3 aSource;          // where the pixels are, atlas layer, palette row (see SpriteBatch.js)
+in vec4 aSource;          // where the pixels are, atlas layer, palette row (see SpriteBatch.js)
 
 out vec2 vTextureCoord;
+out vec3 vPenumbra;
 out float vBillboardZ;     // depth candidates, see SpriteRenderer.vs
 out float vPlaneZ;
 flat out vec4 vUV;
@@ -24,6 +25,20 @@ flat out vec3 vSource;    // source, atlas layer, palette row
 uniform mat4 uModelViewMat;
 uniform mat4 uViewModelMat;
 uniform mat4 uProjectionMat;
+
+uniform sampler2D uTerrain;
+uniform bool uHasTerrain;
+uniform sampler2D uWalk;
+uniform bool uHasWalk;
+
+// Same 0-3 diagonal as Loaders/Ground.js. A tile spans two walk cells.
+float surface(vec2 p) {
+    vec2 grid = clamp(p * 0.5, vec2(0.0), vec2(textureSize(uTerrain,0)) - 0.001);
+    vec4 h = texelFetch(uTerrain, ivec2(grid), 0);
+    vec2 f = fract(grid);
+    return h.x * (1.0-max(f.x,f.y)) + h.w * min(f.x,f.y)
+        + h.y * max(f.x-f.y,0.0) + h.z * max(f.y-f.x,0.0);
+}
 
 uniform float uCameraZoom;
 uniform bool  uDisableDepthCorrection;
@@ -63,10 +78,62 @@ void main(void) {
     float angle = -aAngleDepthShadowCap.x / 180.0 * 3.14159265358979;
     float c = cos(angle);
     float s = sin(angle);
-    vec2 scaled = aPosition * aOffsetSize.zw;
+    bool projected = aAngleDepthShadowCap.w < 0.0;
+    // Keep room for the filter beyond the silhouette's texture rectangle.
+    vec2 padding = projected ? min(vec2(0.25), 0.085 / max(abs(aOffsetSize.zw), vec2(0.001))) : vec2(0.0);
+    vec2 scaled = aPosition * (1.0 + 2.0 * padding) * aOffsetSize.zw;
     vec4 position = vec4( c * scaled.x - s * scaled.y, s * scaled.x + c * scaled.y, 0.0, 1.0 );
     position.x   += aOffsetSize.x;
     position.y   -= aOffsetSize.y + 0.5;
+
+    vTextureCoord = mix(-padding, 1.0 + padding, aTextureCoord);
+    vPenumbra = vec3(0.0);
+    vUV = aUV;
+    vColor = aColor;
+    vSource = aSource.xyz;
+
+    if (projected) {
+        // Keep its width across the light, even when viewed down the cast direction.
+        vec2 run = vec2(aPositionZIndex.w, aAngleDepthShadowCap.y);
+        vec2 slope = vec2(aAngleDepthShadowCap.z, aSource.w);
+        vec2 across = normalize(vec2(-run.y, run.x)) * position.x;
+        float travel = (position.y + dot(slope, across)) / max(0.35, 1.0 - dot(slope, run));
+        vec2 origin = aPositionZIndex.xy + 0.5;
+        vec2 delta = across + run * travel;
+        float base = -aPositionZIndex.z;
+        float y = base + dot(slope, delta);
+        float visibility = 1.0;
+        // A model stair or balcony has its own walk surface. Sample the
+        // tread under each vertex and stop at unsupported cells. Never
+        // pull a clipped vertex down to the ground below the balcony.
+        if (uHasWalk && uHasTerrain && abs(surface(origin)-base) > 0.22) {
+            vec2 target = origin + delta;
+            ivec2 cell = ivec2(floor(target));
+            float tread = texelFetch(uWalk, clamp(cell, ivec2(0), textureSize(uWalk,0)-1), 0).r;
+            float error = tread - y;
+            visibility = 1.0 - smoothstep(0.65, 1.45, abs(error));
+            if (visibility > 0.0) {
+                y = tread - 0.085;
+            }
+        } else if (uHasTerrain && abs(surface(origin)-base) < 0.45) {
+            float groundY = surface(origin + delta);
+            float error = groundY - y;
+            travel += clamp(error, -0.5, 0.5) * 0.65;
+            delta = across + run * travel;
+            y = surface(origin + delta);
+            // Fade out at discontinuities instead of painting a cliff below.
+            visibility = 1.0 - smoothstep(0.5, 1.2, abs(y - base - dot(slope, delta)));
+        }
+        vec2 ground = origin + delta;
+        y -= 0.045;
+        float spread = 0.018 + 0.058 * smoothstep(0.0, 2.8, max(position.y,0.0));
+        vPenumbra = vec3(spread / max(abs(aOffsetSize.zw), vec2(0.001)), visibility);
+        gl_Position = uProjectionMat * uModelViewMat * vec4(ground.x, y, ground.y, 1.0);
+        vBillboardZ = gl_Position.z;
+        vPlaneZ = gl_Position.z;
+        vShadow = -1.0;
+        return;
+    }
 
     mat4 modelView = Project(uModelViewMat, aPositionZIndex.xyz);
     vec4 viewPosition = modelView * position;
@@ -108,9 +175,5 @@ void main(void) {
     vPlaneZ       = planeZ - zOffset;
     gl_Position.z = min(vBillboardZ, vPlaneZ);
 
-    vTextureCoord = aTextureCoord;
-    vUV     = aUV;
-    vColor  = aColor;
     vShadow = aAngleDepthShadowCap.z;
-    vSource = aSource;
 }
