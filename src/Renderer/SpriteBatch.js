@@ -116,6 +116,29 @@ let _vao = null;
 let _quad = null;
 let _terrain = null;
 const TERRAIN_UNIT = 4;
+let _walk = null;
+const WALK_UNIT = 3;
+
+function heightTexture(gl, width, height, values, rgba) {
+	const texture = gl.createTexture();
+	const previous = gl.getParameter(gl.TEXTURE_BINDING_2D);
+	gl.bindTexture(gl.TEXTURE_2D, texture);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+	gl.texImage2D(
+		gl.TEXTURE_2D,
+		0,
+		rgba ? gl.RGBA32F : gl.R32F,
+		width,
+		height,
+		0,
+		rgba ? gl.RGBA : gl.RED,
+		gl.FLOAT,
+		values
+	);
+	gl.bindTexture(gl.TEXTURE_2D, previous);
+	return texture;
+}
 
 // Share one strip between all projected instances. Degenerate triangles
 // join the rows. Ordinary sprites still draw the first four vertices.
@@ -238,15 +261,22 @@ class SpriteBatch {
 	// One RGBA texel per GND tile, matching its four vertex heights.
 	static setTerrain(gl, data) {
 		if (_terrain) gl.deleteTexture(_terrain);
-		_terrain = null;
-		if (!data?.cellHeights) return;
-		_terrain = gl.createTexture();
-		const previous = gl.getParameter(gl.TEXTURE_BINDING_2D);
-		gl.bindTexture(gl.TEXTURE_2D, _terrain);
-		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-		gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, data.width, data.height, 0, gl.RGBA, gl.FLOAT, data.cellHeights);
-		gl.bindTexture(gl.TEXTURE_2D, previous);
+		_terrain = data?.cellHeights ? heightTexture(gl, data.width, data.height, data.cellHeights, true) : null;
+	}
+
+	// Model stairs and balconies sit above the GND. Their GAT cells give
+	// the tread height and which cells still support a shadow.
+	static setWalkSurface(gl, data, walkable) {
+		if (_walk) gl.deleteTexture(_walk);
+		_walk = null;
+		if (!data?.cells) return;
+		const { cells, width, height } = data;
+		const heights = new Float32Array(width * height);
+		for (let i = 0, j = 0; i < heights.length; i++, j += 5) {
+			heights[i] =
+				cells[j + 4] & walkable ? (cells[j] + cells[j + 1] + cells[j + 2] + cells[j + 3]) * 0.25 : 65536;
+		}
+		_walk = heightTexture(gl, width, height, heights, false);
 	}
 
 	/**
@@ -365,6 +395,7 @@ class SpriteBatch {
 		_vao = null;
 		_quad = null;
 		_terrain = null;
+		_walk = null;
 		_instanceBuffer = null;
 		_active = false;
 		_queues[QUEUE_SHADOW].clear();
@@ -472,6 +503,10 @@ class SpriteBatch {
 		gl.uniform1i(uniform.uRGBAAtlas, SpriteAtlas.UNIT_RGBA);
 		gl.uniform1i(uniform.uPaletteAtlas, SpriteAtlas.UNIT_PALETTES);
 
+		gl.uniform1i(uniform.uWalk, WALK_UNIT);
+		gl.uniform1i(uniform.uHasWalk, !!_walk);
+		gl.activeTexture(gl.TEXTURE0 + WALK_UNIT);
+		gl.bindTexture(gl.TEXTURE_2D, _walk);
 		gl.uniform1i(uniform.uTerrain, TERRAIN_UNIT);
 		gl.uniform1i(uniform.uHasTerrain, !!_terrain);
 		gl.activeTexture(gl.TEXTURE0 + TERRAIN_UNIT);

@@ -294,6 +294,7 @@ class MapRenderer {
 		Effects.free();
 		MapHooks.mapFree(gl);
 		SpriteBatch.setTerrain(gl, null);
+		SpriteBatch.setWalkSurface(gl, null);
 		Ground.free(gl);
 		Water.free(gl);
 		Models.free(gl);
@@ -691,6 +692,7 @@ function onGroundComplete(data) {
 function onAltitudeComplete(data) {
 	const gl = Renderer.getContext();
 	Altitude.init(data);
+	SpriteBatch.setWalkSurface(gl, data, Altitude.TYPE.WALKABLE);
 	GridSelector.init(gl);
 }
 

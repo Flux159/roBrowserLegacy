@@ -81,6 +81,15 @@ export function override(base, value) {
 // A small lead prevents flicker near a tie. Identify lamps by world position,
 // since the mod may reorder its visible sources between frames.
 const FADE_MS = 200;
+
+// A ceiling light directly above the actor cannot project a silhouette.
+// Prefer a usable neighbour before falling back to the contact shadow.
+// This only changes selection, never the chosen source's opacity.
+function projectionWeight(x, z, height) {
+	if (height <= 0) return 0;
+	return Math.min(1, Math.max(0, (Math.hypot(x, z) / height - 0.04) / 0.21));
+}
+
 export function project(settings, position, altitude, cell, previous) {
 	const tick = settings.tick;
 	if (previous && !(tick >= previous.tick && tick - previous.tick < 300)) {
@@ -89,10 +98,10 @@ export function project(settings, position, altitude, cell, previous) {
 	const { directional: sun, points, length, color, opacity } = settings;
 	let strength = sun?.strength ?? 0;
 	let source = null;
-	let rank = strength * (previous?.source === null ? 1.1 : 1);
 	let dx = sun?.toward[0] ?? 0;
 	let dz = sun?.toward[2] ?? 0;
 	let height = -(sun?.toward[1] ?? 0);
+	let rank = strength * projectionWeight(dx, dz, height) * (previous?.source === null ? 1.1 : 1);
 
 	for (const point of points) {
 		const h = -altitude - point.world[1];
@@ -105,9 +114,11 @@ export function project(settings, position, altitude, cell, previous) {
 		const last = previous?.source;
 		const same = last && last[0] === point.world[0] && last[1] === point.world[1] && last[2] === point.world[2];
 		const score = power * (same ? 1.1 : 1);
-		if (score > rank) {
+		if (score <= rank) continue;
+		const projected = score * projectionWeight(x, z, h);
+		if (projected > rank) {
 			source = point.world;
-			rank = score;
+			rank = projected;
 			strength = power;
 			height = h;
 			dx = x;

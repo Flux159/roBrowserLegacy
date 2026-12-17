@@ -108,6 +108,16 @@ describe('SpriteBatch', () => {
 		SpriteRenderer.bind3DContext(gl, M, M, FOG);
 	});
 
+	it('stores the walk surface separately from terrain and marks unsupported edges', () => {
+		const cells = new Float32Array([-1, -2, -2, -3, 10, 0, 0, 0, 0, 1]);
+		SpriteBatch.setWalkSurface(gl, { width: 2, height: 1, cells }, 2);
+		const upload = calls.filter(c => c[0] === 'texImage2D').at(-1);
+		expect(upload.slice(3, 6)).toEqual([gl.R32F, 2, 1]);
+		expect(Array.from(upload.at(-1))).toEqual([-2, 65536]);
+		SpriteBatch.setWalkSurface(gl, null);
+		expect(names(calls)).toContain('deleteTexture');
+	});
+
 	it('draws the same atlas silhouette first with independent shadow RGB and depth', () => {
 		SpriteRenderer.beginBatch(gl);
 		draw(wolf, 0, false, {

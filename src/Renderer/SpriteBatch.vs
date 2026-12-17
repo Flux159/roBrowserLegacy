@@ -28,6 +28,8 @@ uniform mat4 uProjectionMat;
 
 uniform sampler2D uTerrain;
 uniform bool uHasTerrain;
+uniform sampler2D uWalk;
+uniform bool uHasWalk;
 
 // Same 0-3 diagonal as Loaders/Ground.js. A tile spans two walk cells.
 float surface(vec2 p) {
@@ -101,9 +103,19 @@ void main(void) {
         float base = -aPositionZIndex.z;
         float y = base + dot(slope, delta);
         float visibility = 1.0;
-        // A bridge or raised model can sit well above the terrain. Preserve
-        // the walk plane there. Otherwise refine the ray on the visible mesh.
-        if (uHasTerrain && abs(surface(origin)-base) < 0.45) {
+        // A model stair or balcony has its own walk surface. Sample the
+        // tread under each vertex and stop at unsupported cells. Never
+        // pull a clipped vertex down to the ground below the balcony.
+        if (uHasWalk && uHasTerrain && abs(surface(origin)-base) > 0.22) {
+            vec2 target = origin + delta;
+            ivec2 cell = ivec2(floor(target));
+            float tread = texelFetch(uWalk, clamp(cell, ivec2(0), textureSize(uWalk,0)-1), 0).r;
+            float error = tread - y;
+            visibility = 1.0 - smoothstep(0.65, 1.45, abs(error));
+            if (visibility > 0.0) {
+                y = tread - 0.085;
+            }
+        } else if (uHasTerrain && abs(surface(origin)-base) < 0.45) {
             float groundY = surface(origin + delta);
             float error = groundY - y;
             travel += clamp(error, -0.5, 0.5) * 0.65;

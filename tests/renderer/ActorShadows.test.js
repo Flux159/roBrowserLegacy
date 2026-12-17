@@ -57,6 +57,21 @@ describe('actor shadows', () => {
 		}
 	});
 
+	it('uses the nearby second lamp when walking under a stronger ceiling light', () => {
+		const frame = MapHooks.actorShadows(light);
+		frame.directional = null;
+		frame.points = [
+			{ world: [0.5, -6, 0.5], radius: 4.48, strength: 0.62 },
+			{ world: [2, -6, 0.5], radius: 4.48, strength: 0.589 }
+		];
+		const under = project(frame, [0, 0, 3], 3, flat);
+		expect(under.dx).toBeCloseTo(-0.5);
+		expect(under.opacity).toBeCloseTo(0.6 * 0.589 * (1 - 11.25 / 4.48 ** 2));
+		expect(project(frame, [0.16, 0, 3], 3, flat).source).toEqual(frame.points[1].world);
+		frame.points.pop();
+		expect(project(frame, [0, 0, 3], 3, flat)).toBeNull();
+	});
+
 	it('keeps near ties stable, then fades between opposite lights without collapsing at the midpoint', () => {
 		const frame = MapHooks.actorShadows(light);
 		frame.directional = null;
