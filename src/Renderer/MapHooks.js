@@ -30,8 +30,10 @@
  *                        original's, in that space
  *   light(light)         the sun and sky to use this frame, or null for the
  *                        map's: { ambient: [r,g,b], diffuse: [r,g,b] }
- *   actorColor(actor)   RGB multiplier for the main sprite layers or null.
- *                       Receives a snapshot of position, objecttype and isSelf.
+ *   actorColor(actor)    RGB multiplier for ordinary sprite layers or null.
+ *                        Called for every rendered entity (including items and
+ *                        warps) with a frozen { position, objecttype, isSelf }
+ *                        snapshot.
  *   free(gl)             the map is going away, or the hook is: let go of
  *                        everything made with gl
  *

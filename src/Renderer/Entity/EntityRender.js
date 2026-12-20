@@ -400,7 +400,7 @@ const renderEntity = (function renderEntityClosure() {
 		// - Use zIndex only for same-entity layering
 		//
 		// ------------------------------------------------------------------
-		const tint = MapHooks.actorColor(self.position, self.objecttype, self === Session.Entity);
+		self._actorColor = MapHooks.actorColor(self.position, self.objecttype, self === Session.Entity);
 		switch (self.objecttype) {
 			case Entity.TYPE_PC:
 			case Entity.TYPE_MERC:
@@ -461,7 +461,7 @@ const renderEntity = (function renderEntityClosure() {
 					if (self.shield && behind) {
 						SpriteRenderer.runWithDepth(true, false, false, function () {
 							SpriteRenderer.zIndex = -1;
-							renderElement(self, self.files.shield, 'shield', _position, true, tint);
+							renderElement(self, self.files.shield, 'shield', _position, true);
 						});
 					}
 
@@ -475,14 +475,14 @@ const renderEntity = (function renderEntityClosure() {
 								SpriteRenderer.zIndex = -1;
 								renderElement(self, self.files.cart_shadow, 'cartshadow', _position, false);
 								SpriteRenderer.zIndex = 1;
-								renderElement(self, self.files.cart[cartidx], 'cart', _position, false, tint);
+								renderElement(self, self.files.cart[cartidx], 'cart', _position, false);
 							});
 						}
 
 						// Draw Robe
 						if (self.robe > 0) {
 							SpriteRenderer.zIndex = robeCorrection(true);
-							renderElement(self, self.files.robe, 'robe', _position, true, tint);
+							renderElement(self, self.files.robe, 'robe', _position, true);
 						}
 					}
 
@@ -496,7 +496,7 @@ const renderEntity = (function renderEntityClosure() {
 					}
 
 					// Draw Body
-					renderElement(self, self.files.body, 'body', _position, true, tint);
+					renderElement(self, self.files.body, 'body', _position, true);
 
 					// Isometric Projection Body Offset
 					let bodyZOffset = 250;
@@ -510,7 +510,7 @@ const renderEntity = (function renderEntityClosure() {
 					SpriteRenderer.zIndex = bodyZOffset + 50;
 
 					// Draw Head
-					renderElement(self, self.files.head, 'head', _position, false, tint);
+					renderElement(self, self.files.head, 'head', _position, false);
 
 					// TB_Layer_Priority = {Default_Mid = 100, Default_Top = 200, Default_Bottom = 300, Default_Robe = 400 }
 					// Values*10 reference https://github.com/zhad3/zrenderer/blob/c10b337dfb9d44e33b146551191b3398630823b5/source/sprite.d#L84
@@ -519,7 +519,7 @@ const renderEntity = (function renderEntityClosure() {
 					if (self.accessory3 > 0 && self.accessory3 !== self.accessory) {
 						// accessory already rendered, avoid render same item again
 						SpriteRenderer.zIndex = bodyZOffset + 100;
-						renderElement(self, self.files.accessory3, 'head', _position, false, tint);
+						renderElement(self, self.files.accessory3, 'head', _position, false);
 					}
 
 					// Hat Top
@@ -530,13 +530,13 @@ const renderEntity = (function renderEntityClosure() {
 					) {
 						// accessory and accessory3 already rendered, avoid render same item again
 						SpriteRenderer.zIndex = bodyZOffset + 200;
-						renderElement(self, self.files.accessory2, 'head', _position, false, tint);
+						renderElement(self, self.files.accessory2, 'head', _position, false);
 					}
 
 					// Hat Bottom
 					if (self.accessory > 0) {
 						SpriteRenderer.zIndex = bodyZOffset + 300;
-						renderElement(self, self.files.accessory, 'head', _position, false, tint);
+						renderElement(self, self.files.accessory, 'head', _position, false);
 					}
 
 					if (isLookingBack(direction)) {
@@ -545,7 +545,7 @@ const renderEntity = (function renderEntityClosure() {
 						// Draw Robe
 						if (self.robe > 0) {
 							SpriteRenderer.zIndex = bodyZOffset + robeCorrection(false);
-							renderElement(self, self.files.robe, 'robe', _position, true, tint);
+							renderElement(self, self.files.robe, 'robe', _position, true);
 						}
 
 						// Draw Cart
@@ -554,7 +554,7 @@ const renderEntity = (function renderEntityClosure() {
 							cartidx = DB.isSuperNovice(self._job) ? 0 : self.CartNum;
 							SpriteRenderer.runWithDepth(true, false, false, function () {
 								renderElement(self, self.files.cart_shadow, 'cartshadow', _position, false);
-								renderElement(self, self.files.cart[cartidx], 'cart', _position, false, tint);
+								renderElement(self, self.files.cart[cartidx], 'cart', _position, false);
 							});
 						}
 					}
@@ -562,13 +562,13 @@ const renderEntity = (function renderEntityClosure() {
 					// Draw Weapon
 					if (self.weapon > 0) {
 						SpriteRenderer.zIndex = bodyZOffset + 250;
-						renderElement(self, self.files.weapon, 'weapon', _position, true, tint);
+						renderElement(self, self.files.weapon, 'weapon', _position, true);
 						renderElement(self, self.files.weapon_trail, 'weapon_trail', _position, true);
 					}
 
 					if (self.shield > 0 && !behind) {
 						SpriteRenderer.zIndex = bodyZOffset + 300;
-						renderElement(self, self.files.shield, 'shield', _position, true, tint);
+						renderElement(self, self.files.shield, 'shield', _position, true);
 					}
 				});
 				break;
@@ -576,14 +576,14 @@ const renderEntity = (function renderEntityClosure() {
 				SpriteRenderer.position[2] = SpriteRenderer.position[2] + 0.2;
 				SpriteRenderer.zIndex = 150;
 				SpriteRenderer.runWithDepth(true, true, false, function () {
-					renderElement(self, self.files.body, 'body', _position, true, tint);
+					renderElement(self, self.files.body, 'body', _position, true);
 				});
 				break;
 			case Entity.TYPE_FALCON:
 				SpriteRenderer.position[2] = SpriteRenderer.position[2] + 0.2;
 				SpriteRenderer.zIndex = 1000;
 				SpriteRenderer.runWithDepth(true, true, false, function () {
-					renderElement(self, self.files.body, 'body', _position, true, tint);
+					renderElement(self, self.files.body, 'body', _position, true);
 				});
 				break;
 			default:
@@ -595,10 +595,11 @@ const renderEntity = (function renderEntityClosure() {
 				// (submerged bodies get their depth from renderWaterDepth, just before the water pass)
 				self.waterDepthFrame = null;
 				SpriteRenderer.runWithDepth(true, false, false, function () {
-					renderElement(self, self.files.body, 'body', _position, true, tint);
+					renderElement(self, self.files.body, 'body', _position, true);
 				});
 				break;
 		}
+		self._actorColor = null;
 		SpriteRenderer.zIndex = 1;
 	};
 })();
@@ -870,12 +871,11 @@ function renderSecondBody(entity, layers, spr, pal, files, type, _position, enab
  * @param {string} type
  * @param {vec2}   position (reference)
  * @param {boolean} is_main - true if it's the main element (body)
- * @param {number[]} [tint] RGB multiplier for ordinary actor layers
  */
 const renderElement = (function renderElementClosure() {
 	const _position = new Int32Array(2);
 
-	return function _renderElement(entity, files, type, position, is_main, tint) {
+	return function _renderElement(entity, files, type, position, is_main) {
 		let isBlendModeOne = false;
 
 		// Nothing to render
@@ -1005,6 +1005,7 @@ const renderElement = (function renderElementClosure() {
 		);
 
 		// Render all frames
+		const tint = type !== 'shadow' && type !== 'cartshadow' && type !== 'weapon_trail' ? entity._actorColor : null;
 		for (let i = 0, count = layers.length; i < count; ++i) {
 			entity.renderLayer(layers[i], spr, pal, files.size, _position, type, isBlendModeOne, tint);
 		}
