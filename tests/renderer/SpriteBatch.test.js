@@ -23,7 +23,7 @@ const M = new Float32Array(16);
 function fakeGL() {
 	const calls = [];
 	const target = {
-		getParameter: () => 4096,
+		getParameter: key => (key === 'VIEWPORT' ? [10, 20, 320, 240] : 4096),
 		createTexture: () => ({ texture: true }),
 		isTexture: () => true,
 		drawArraysInstanced: (mode, first, count, instances) => calls.push(['drawArraysInstanced', instances]),
@@ -62,7 +62,7 @@ function spr(name, type = 0, width = 4, height = 4, count = 2) {
 	};
 }
 
-function draw(file, frameIndex, isBlendModeOne) {
+function draw(file, frameIndex, isBlendModeOne, cast) {
 	const frame = file.frames[frameIndex];
 	SpriteRenderer.image.texture = frame.texture;
 	SpriteRenderer.image.palette = file.texture;
@@ -73,7 +73,7 @@ function draw(file, frameIndex, isBlendModeOne) {
 	SpriteRenderer.image.frame = frame;
 	SpriteRenderer.color.set([1, 1, 1, 1]);
 	SpriteRenderer.size.set([4, 4]);
-	SpriteRenderer.render(isBlendModeOne);
+	SpriteRenderer.render(isBlendModeOne, cast);
 }
 
 function shadow(file) {
@@ -108,6 +108,67 @@ describe('SpriteBatch', () => {
 		SpriteRenderer.bind3DContext(gl, M, M, FOG);
 	});
 
+	it('stores the walk surface separately from terrain and marks unsupported edges', () => {
+		const cells = new Float32Array([-1, -2, -2, -3, 10, 0, 0, 0, 0, 1]);
+		SpriteBatch.setWalkSurface(gl, { width: 2, height: 1, cells }, 2);
+		const upload = calls.filter(c => c[0] === 'texImage2D').at(-1);
+		expect(upload.slice(3, 6)).toEqual([gl.R32F, 2, 1]);
+		expect(Array.from(upload.at(-1))).toEqual([-2, 65536]);
+		SpriteBatch.setWalkSurface(gl, null);
+		expect(names(calls)).toContain('deleteTexture');
+	});
+
+	it('draws the same atlas silhouette first with independent shadow RGB and depth', () => {
+		SpriteRenderer.beginBatch(gl);
+		draw(wolf, 0, false, {
+			altitude: 2,
+			lift: 0,
+			dx: -1,
+			dz: 0.25,
+			slopeX: 0,
+			slopeZ: 0.5,
+			opacity: 0.25,
+			color: [0.5, 0, 0.25]
+		});
+		SpriteRenderer.endBatch();
+		const data = calls.filter(c => c[0] === 'bufferData').pop()[2];
+		expect(instances(calls)).toHaveLength(2);
+		expect(data[2]).toBe(2);
+		expect(data[3]).toBe(-1);
+		expect(Array.from(data.slice(8, 12))).toEqual([0.5, 0, 0.25, 0.25]);
+		expect(Array.from(data.slice(32, 36))).toEqual([1, 1, 1, 1]);
+		expect(data.slice(12, 17)).toEqual(data.slice(36, 41));
+		expect(data.slice(20, 23)).toEqual(data.slice(44, 47));
+		expect(data[19]).toBe(-1);
+		expect(data[23]).toBe(0.5);
+	});
+
+	it('shares the unshadowed receiver across flushes and restores additive blending before bodies', () => {
+		const cast = { altitude: 0, lift: 0, dx: 1, dz: 0, slopeX: 0, slopeZ: 0, opacity: 0.6, color: [0, 0, 0] };
+		SpriteRenderer.beginBatch(gl);
+		draw(wolf, 0, false, cast);
+		SpriteRenderer.flushBatch();
+		draw(poring, 0, false, cast);
+		SpriteRenderer.endBatch();
+		const copies = () => calls.filter(c => c[0] === 'copyTexSubImage2D');
+		expect(copies()).toHaveLength(1);
+		expect(copies()[0].slice(-4)).toEqual([10, 20, 320, 240]);
+		// A later body-only draw may find an integer texture on unit 2.
+		const units = calls.filter(c => c[0] === 'uniform1i' && c[1] === 'uReceiver').map(c => c[2]);
+		expect(units).toEqual([2, 0, 2, 0]);
+		const sequence = calls.filter(c => c[0].startsWith('blendEquation') || c[0] === 'drawArraysInstanced');
+		expect(sequence.slice(0, 4)).toEqual([
+			['blendEquationSeparate', gl.MIN, gl.FUNC_ADD],
+			['drawArraysInstanced', 1],
+			['blendEquation', gl.FUNC_ADD],
+			['drawArraysInstanced', 1]
+		]);
+		SpriteRenderer.beginBatch(gl);
+		draw(wolf, 0, false, cast);
+		SpriteRenderer.endBatch();
+		expect(copies()).toHaveLength(2);
+	});
+
 	it('draws a crowd of the same monster in two calls: shadows, then bodies', () => {
 		SpriteRenderer.beginBatch(gl);
 		for (let i = 0; i < 50; i++) {
@@ -123,6 +184,7 @@ describe('SpriteBatch', () => {
 			['drawArraysInstanced', 50]
 		]);
 		expect(calls.some(c => c[0] === 'drawArrays')).toBe(false);
+		expect(names(calls)).not.toContain('copyTexSubImage2D');
 	});
 
 	it('draws different sprite files with different palettes in one call', () => {
@@ -300,7 +362,9 @@ describe('SpriteBatch', () => {
 
 		// Its vertex array reads a quad made on the restored context, not
 		// SpriteRenderer's, which still dates from before the loss
-		const quadData = calls.findIndex(c => c[0] === 'bufferData' && c[2].length === 16);
+		const quadData = calls.findIndex(c => c[0] === 'bufferData' && c[3] === 'STATIC_DRAW');
+		// Four sprite vertices, then 8 strips of 18 vertices with 7 pairs of joins.
+		expect(calls[quadData][2]).toHaveLength(4 * (4 + 8 * 18 + 7 * 2));
 		expect(quadData).toBeGreaterThan(-1);
 		const quad = calls[quadData - 1][2];
 		const vao = calls.findIndex(c => c[0] === 'bindVertexArray' && c[1]);

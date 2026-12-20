@@ -24,7 +24,7 @@ const mat4 = glMatrix.mat4;
 /**
  * Render in 3D mode
  */
-function RenderCanvas3D(isBlendModeOne) {
+function RenderCanvas3D(isBlendModeOne, cast) {
 	// Nothing to render ?
 	if (!this.image.texture || !this.color[3]) {
 		return;
@@ -32,7 +32,7 @@ function RenderCanvas3D(isBlendModeOne) {
 
 	// Inside a batch (the entity pass): record it, SpriteBatch draws it later
 	if (SpriteBatch.active) {
-		RecordCanvas3D.call(this, isBlendModeOne);
+		RecordCanvas3D.call(this, isBlendModeOne, cast);
 		return;
 	}
 
@@ -120,7 +120,7 @@ function RenderCanvas3D(isBlendModeOne) {
  * Record a sprite into the open batch: the same values RenderCanvas3D
  * uploads as uniforms, and the state it would have drawn with.
  */
-function RecordCanvas3D(isBlendModeOne) {
+function RecordCanvas3D(isBlendModeOne, cast) {
 	// Blend follows the same rule as RenderCanvas3D: a boolean sets it,
 	// undefined keeps what the previous sprite used.
 	if (isBlendModeOne === true || isBlendModeOne === false) {
@@ -203,6 +203,38 @@ function RecordCanvas3D(isBlendModeOne) {
 	data[o++] = source;
 	data[o++] = layer;
 	data[o] = paletteRow;
+
+	const start = SpriteBatch.offset;
+	for (let slot = cast; slot && !this.shadowQueue; slot = slot.next) {
+		const shadowCast = slot.outgoing ?? slot;
+		if (!shadowCast.opacity) continue;
+		// Reuse the resolved atlas frame, mirror, rotation, alpha and palette.
+		// Projected instances repurpose the billboard's depth fields (SpriteBatch.vs).
+		const shadow = SpriteBatch.record(
+			SpriteBatch.SHADOW,
+			texture,
+			palette,
+			image.size[0],
+			image.size[1],
+			SpriteBatch.MULTIPLY,
+			true,
+			false,
+			true
+		);
+		const k = SpriteBatch.offset;
+		for (let i = 0; i < 23; i++) {
+			shadow[k + i] = data[start + i];
+		}
+		shadow[k + 2] = cast.altitude;
+		shadow[k + 3] = shadowCast.dx;
+		shadow[k + 5] -= cast.lift;
+		shadow.set(cast.color, k + 8);
+		shadow[k + 11] *= shadowCast.opacity;
+		shadow[k + 17] = shadowCast.dz;
+		shadow[k + 18] = cast.slopeX;
+		shadow[k + 19] = -1;
+		shadow[k + 23] = cast.slopeZ;
+	}
 }
 
 /**
@@ -547,6 +579,12 @@ function syncAfterBatch() {
  * Sprite Renderer NameSpace
  */
 class SpriteRenderer {
+	static actorShadows = null;
+
+	static get batching() {
+		return SpriteBatch.active;
+	}
+
 	/**
 	 * @type {function} functions to use to render
 	 */

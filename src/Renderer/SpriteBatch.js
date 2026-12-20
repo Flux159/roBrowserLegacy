@@ -40,7 +40,8 @@ const mat4 = glMatrix.mat4;
  *  8-11 color
  * 12-15 texture rectangle (u0, v0, u1, v1)
  * 16-19 angle, depth, shadow, full plane depth (0 or 1: the depth mask)
- * 20-23 source (see below), atlas layer, palette row, padding
+ * 20-23 source (see below), atlas layer, palette row, slope Z for projected shadows
+ * Projected instances use slots 3,17 for travel XZ, 18 for slope X and 19 = -1.
  *
  * The source is where the sprite's pixels are: SOURCE_OWN its own texture
  * (the run's), SOURCE_INDEX or SOURCE_RGBA the atlas. The palette row is the
@@ -113,6 +114,81 @@ let _gl = null;
 let _program = null;
 let _vao = null;
 let _quad = null;
+let _terrain = null;
+const TERRAIN_UNIT = 4;
+let _walk = null;
+const WALK_UNIT = 3;
+const RECEIVER_UNIT = 2;
+let _receiver = null;
+let _captured = false;
+
+// Keep one unshadowed receiver for the entire entity pass, including flushes
+// around attachments. Only projected shadows need the copy.
+function bindReceiver(gl, uniform) {
+	gl.activeTexture(gl.TEXTURE0 + RECEIVER_UNIT);
+	if (!_receiver) {
+		_receiver = gl.createTexture();
+		gl.bindTexture(gl.TEXTURE_2D, _receiver);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+	} else {
+		gl.bindTexture(gl.TEXTURE_2D, _receiver);
+	}
+	if (!_captured) {
+		const [x, y, width, height] = gl.getParameter(gl.VIEWPORT);
+		if (_receiver.width !== width || _receiver.height !== height) {
+			gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB8, width, height, 0, gl.RGB, gl.UNSIGNED_BYTE, null);
+			_receiver.width = width;
+			_receiver.height = height;
+		}
+		gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, x, y, width, height);
+		gl.uniform2i(uniform.uReceiverOrigin, x, y);
+		_captured = true;
+	}
+	gl.activeTexture(gl.TEXTURE0);
+}
+
+function heightTexture(gl, width, height, values, rgba) {
+	if (!gl || !(rgba ? gl.RGBA32F : gl.R32F)) {
+		return null;
+	}
+	const texture = gl.createTexture();
+	const previous = gl.getParameter(gl.TEXTURE_BINDING_2D);
+	gl.bindTexture(gl.TEXTURE_2D, texture);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+	gl.texImage2D(
+		gl.TEXTURE_2D,
+		0,
+		rgba ? gl.RGBA32F : gl.R32F,
+		width,
+		height,
+		0,
+		rgba ? gl.RGBA : gl.RED,
+		gl.FLOAT,
+		values
+	);
+	gl.bindTexture(gl.TEXTURE_2D, previous);
+	return texture;
+}
+
+// Share one strip between all projected instances. Degenerate triangles
+// join the rows. Ordinary sprites still draw the first four vertices.
+const grid = [];
+const divisions = 8;
+function vertex(x, y) {
+	const u = x / divisions,
+		v = y / divisions;
+	grid.push(u - 0.5, 0.5 - v, u, v);
+}
+for (let y = 0; y < divisions; y++) {
+	if (y) vertex(0, y);
+	for (let x = 0; x <= divisions; x++) {
+		vertex(x, y);
+		vertex(x, y + 1);
+	}
+	if (y < divisions - 1) vertex(divisions, y + 1);
+}
 let _instanceBuffer = null;
 let _upload = new Float32Array(0);
 let _active = false;
@@ -138,12 +214,31 @@ const _glState = { depthTest: true, depthMask: true, blendOne: null };
  */
 function init(gl) {
 	_gl = gl;
+	_receiver = null;
 	_program = WebGL.createShaderProgram(gl, _vertexShader, _fragmentShader);
 	_quad = gl.createBuffer();
 	gl.bindBuffer(gl.ARRAY_BUFFER, _quad);
 	gl.bufferData(
 		gl.ARRAY_BUFFER,
-		new Float32Array([-0.5, +0.5, 0.0, 0.0, +0.5, +0.5, 1.0, 0.0, -0.5, -0.5, 0.0, 1.0, +0.5, -0.5, 1.0, 1.0]),
+		new Float32Array([
+			-0.5,
+			+0.5,
+			0.0,
+			0.0,
+			+0.5,
+			+0.5,
+			1.0,
+			0.0,
+			-0.5,
+			-0.5,
+			0.0,
+			1.0,
+			+0.5,
+			-0.5,
+			1.0,
+			1.0,
+			...grid
+		]),
 		gl.STATIC_DRAW
 	);
 	_instanceBuffer = gl.createBuffer();
@@ -184,7 +279,7 @@ function pointInstances(first) {
 	gl.vertexAttribPointer(attribute.aColor, 4, gl.FLOAT, false, STRIDE, base + 8 * 4);
 	gl.vertexAttribPointer(attribute.aUV, 4, gl.FLOAT, false, STRIDE, base + 12 * 4);
 	gl.vertexAttribPointer(attribute.aAngleDepthShadowCap, 4, gl.FLOAT, false, STRIDE, base + 16 * 4);
-	gl.vertexAttribPointer(attribute.aSource, 3, gl.FLOAT, false, STRIDE, base + 20 * 4);
+	gl.vertexAttribPointer(attribute.aSource, 4, gl.FLOAT, false, STRIDE, base + 20 * 4);
 }
 
 /**
@@ -196,11 +291,33 @@ class SpriteBatch {
 	 */
 	static enabled = true;
 
+	// One RGBA texel per GND tile, matching its four vertex heights.
+	static setTerrain(gl, data) {
+		if (_terrain) gl.deleteTexture(_terrain);
+		_terrain = data?.cellHeights ? heightTexture(gl, data.width, data.height, data.cellHeights, true) : null;
+	}
+
+	// Model stairs and balconies sit above the GND. Their GAT cells give
+	// the tread height and which cells still support a shadow.
+	static setWalkSurface(gl, data, walkable) {
+		if (_walk) gl.deleteTexture(_walk);
+		_walk = null;
+		if (!data?.cells) return;
+		const { cells, width, height } = data;
+		const heights = new Float32Array(width * height);
+		for (let i = 0, j = 0; i < heights.length; i++, j += 5) {
+			heights[i] =
+				cells[j + 4] & walkable ? (cells[j] + cells[j + 1] + cells[j + 2] + cells[j + 3]) * 0.25 : 65536;
+		}
+		_walk = heightTexture(gl, width, height, heights, false);
+	}
+
 	/**
 	 * @type {number} queue ids, for record()
 	 */
 	static SHADOW = QUEUE_SHADOW;
 	static MAIN = QUEUE_MAIN;
+	static MULTIPLY = 'multiply';
 
 	/**
 	 * @type {number} sources and palettes, for the sprite's instance values
@@ -249,6 +366,7 @@ class SpriteBatch {
 		}
 		SpriteAtlas.init(gl);
 		SpriteAtlas.recyclePalettes();
+		_captured = false;
 		_glState.depthTest = state.depthTest;
 		_glState.depthMask = state.depthMask;
 		_glState.blendOne = null;
@@ -310,7 +428,10 @@ class SpriteBatch {
 		_program = null;
 		_vao = null;
 		_quad = null;
+		_terrain = null;
+		_walk = null;
 		_instanceBuffer = null;
+		_receiver = null;
 		_active = false;
 		_queues[QUEUE_SHADOW].clear();
 		_queues[QUEUE_MAIN].clear();
@@ -326,7 +447,7 @@ class SpriteBatch {
 	 * @param {WebGLTexture|null} palette - its own palette texture (PALETTE_OWN), or null
 	 * @param {number} textSizeX - uTextSize, for its own texture and palette
 	 * @param {number} textSizeY
-	 * @param {boolean|null} blendOne - additive blend, or null for unchanged
+	 * @param {boolean|string|null} blendOne - additive, MULTIPLY for projected shadows, or null for unchanged
 	 * @param {boolean} depthTest
 	 * @param {boolean} depthMask
 	 * @param {boolean} noCorrection - disable the depth correction
@@ -417,6 +538,14 @@ class SpriteBatch {
 		gl.uniform1i(uniform.uRGBAAtlas, SpriteAtlas.UNIT_RGBA);
 		gl.uniform1i(uniform.uPaletteAtlas, SpriteAtlas.UNIT_PALETTES);
 
+		gl.uniform1i(uniform.uWalk, WALK_UNIT);
+		gl.uniform1i(uniform.uHasWalk, !!_walk);
+		gl.activeTexture(gl.TEXTURE0 + WALK_UNIT);
+		gl.bindTexture(gl.TEXTURE_2D, _walk);
+		gl.uniform1i(uniform.uTerrain, TERRAIN_UNIT);
+		gl.uniform1i(uniform.uHasTerrain, !!_terrain);
+		gl.activeTexture(gl.TEXTURE0 + TERRAIN_UNIT);
+		gl.bindTexture(gl.TEXTURE_2D, _terrain);
 		const atlas = SpriteAtlas.textures;
 		gl.uniform2f(uniform.uIndexAtlasSize, atlas.indexSize, atlas.indexSize);
 		gl.activeTexture(gl.TEXTURE0 + SpriteAtlas.UNIT_INDEX);
@@ -432,6 +561,7 @@ class SpriteBatch {
 			textSizeX = -1,
 			textSizeY = -1,
 			palette = null,
+			receiverBound = false,
 			draws = 0;
 
 		const play = (queue, base) => {
@@ -451,7 +581,11 @@ class SpriteBatch {
 				}
 				if (run.blendOne !== null && run.blendOne !== _glState.blendOne) {
 					_glState.blendOne = run.blendOne;
-					gl.blendFunc(gl.SRC_ALPHA, run.blendOne ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA);
+					if (run.blendOne === SpriteBatch.MULTIPLY) {
+						gl.blendFuncSeparate(gl.ONE, gl.ZERO, gl.ZERO, gl.ONE);
+					} else {
+						gl.blendFunc(gl.SRC_ALPHA, run.blendOne ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA);
+					}
 				}
 				if (run.noCorrection !== noCorrection) {
 					gl.uniform1i(uniform.uDisableDepthCorrection, (noCorrection = run.noCorrection));
@@ -473,7 +607,27 @@ class SpriteBatch {
 				}
 
 				pointInstances(base + run.start);
-				gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, run.count);
+				const projected = run.blendOne === SpriteBatch.MULTIPLY;
+				if (projected) {
+					if (!receiverBound) {
+						bindReceiver(gl, uniform);
+						receiverBound = true;
+					}
+					gl.uniform1i(uniform.uReceiver, RECEIVER_UNIT);
+					gl.blendEquationSeparate(gl.MIN, gl.FUNC_ADD);
+				}
+				gl.drawArraysInstanced(
+					gl.TRIANGLE_STRIP,
+					projected ? 4 : 0,
+					projected ? grid.length / 4 : 4,
+					run.count
+				);
+				if (projected) {
+					gl.blendEquation(gl.FUNC_ADD);
+					// WebGL validates all samplers even when a branch skips the lookup.
+					// Unit 2 can hold an integer texture by the next body-only flush.
+					gl.uniform1i(uniform.uReceiver, 0);
+				}
 				draws++;
 			}
 		};
