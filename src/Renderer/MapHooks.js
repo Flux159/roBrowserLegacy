@@ -30,6 +30,10 @@
  *                        original's, in that space
  *   light(light)         the sun and sky to use this frame, or null for the
  *                        map's: { ambient: [r,g,b], diffuse: [r,g,b] }
+ *   actorColor(actor)    RGB multiplier for ordinary sprite layers or null.
+ *                        Called for every rendered entity (including items and
+ *                        warps) with a frozen { position, objecttype, isSelf }
+ *                        snapshot.
  *   free(gl)             the map is going away, or the hook is: let go of
  *                        everything made with gl
  *
@@ -40,6 +44,8 @@
  */
 
 const _hooks = [];
+// Refresh on registration changes, never copy the hook list per sprite.
+let _actorHooks = [];
 let _gl = null;
 let _map = null;
 
@@ -63,6 +69,7 @@ function remove(hook) {
 		return;
 	}
 	_hooks.splice(index, 1);
+	_actorHooks = _hooks.filter(entry => typeof entry.actorColor === 'function');
 	if (_map && typeof hook.free === 'function') {
 		try {
 			hook.free(_gl);
@@ -81,6 +88,9 @@ function register(hook) {
 		throw new Error('MapHooks.register takes an object');
 	}
 	_hooks.push(hook);
+	if (typeof hook.actorColor === 'function') {
+		_actorHooks = _actorHooks.concat(hook);
+	}
 	if (_map && typeof hook.init === 'function') {
 		call(hook, 'init', _gl, _map);
 	}
@@ -116,7 +126,10 @@ function mapFree(gl) {
 }
 
 function modelKey(name) {
-	return String(name).replace(/\\/g, '/').replace(/^data\/model\//i, '').toLowerCase();
+	return String(name)
+		.replace(/\\/g, '/')
+		.replace(/^data\/model\//i, '')
+		.toLowerCase();
 }
 
 /** Every model some hook draws itself, for the map loader. */
@@ -206,4 +219,27 @@ function light(mapLight) {
 	return _litView;
 }
 
-export default { register, mapReady, mapFree, stage, replaces, light, modelNames, modelsReady };
+function actorColor(position, objecttype, isSelf) {
+	if (!_map || !_actorHooks.length) {
+		return null;
+	}
+	const actor = Object.freeze({ position: Object.freeze(Array.from(position)), objecttype, isSelf });
+	let result = null;
+	for (const hook of _actorHooks) {
+		try {
+			const color = hook.actorColor(actor);
+			if (!rgb(color) || color[0] < 0 || color[1] < 0 || color[2] < 0) {
+				continue;
+			}
+			result ??= [1, 1, 1];
+			for (let i = 0; i < 3; i++) {
+				result[i] *= color[i];
+			}
+		} catch (error) {
+			fail(hook, 'actorColor', error);
+		}
+	}
+	return result;
+}
+
+export default { register, mapReady, mapFree, stage, replaces, light, actorColor, modelNames, modelsReady };
