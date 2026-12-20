@@ -20,22 +20,24 @@ var __esmMin = (fn, res, err) => () => {
 	}
 };
 var __commonJSMin = (cb, mod) => () => (mod || (cb((mod = { exports: {} }).exports, mod, mod.exports), cb = null), mod.exports);
-var __exportAll = (all, no_symbols) => {
-	let target = {};
+var __exportAll = (all, flags) => {
+	let target = Object.setPrototypeOf({}, null);
 	for (var name in all) __defProp(target, name, {
 		get: all[name],
 		enumerable: true
 	});
-	if (!no_symbols) __defProp(target, Symbol.toStringTag, { value: "Module" });
-	return target;
+	if (!(flags & 1)) __defProp(target, Symbol.toStringTag, { value: "Module" });
+	return flags & 2 ? target : Object.preventExtensions(target);
 };
 var __copyProps = (to, from, except, desc) => {
-	if (from && typeof from === "object" || typeof from === "function") for (var keys = __getOwnPropNames$1(from), i = 0, n = keys.length, key; i < n; i++) {
-		key = keys[i];
-		if (!__hasOwnProp.call(to, key) && key !== except) __defProp(to, key, {
-			get: ((k) => from[k]).bind(null, key),
-			enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable
-		});
+	if (from && typeof from === "object" || typeof from === "function") {
+		for (let key of __getOwnPropNames$1(from)) if (!__hasOwnProp.call(to, key) && key !== except) {
+			desc = __getOwnPropDesc(from, key);
+			__defProp(to, key, {
+				get: desc && desc.get && !desc.configurable ? desc.get : () => from[key],
+				enumerable: !desc || desc.enumerable
+			});
+		}
 	}
 	return to;
 };
@@ -211,7 +213,6 @@ function Struct() {
 	this._list = out;
 	this.size = total;
 }
-var init_Struct = __esmMin((() => {}));
 // src/Vendors/iconv-lite.js
 var iconv;
 var init_iconv_lite = __esmMin((() => {
@@ -287,7 +288,7 @@ var init_iconv_lite = __esmMin((() => {
 				var tmp;
 				var output = [];
 				for (var i2 = start; i2 < end; i2 += 3) {
-					tmp = (uint8[i2] << 16 & 16711680) + (uint8[i2 + 1] << 8 & 65280) + (uint8[i2 + 2] & 255);
+					tmp = (uint8[i2] << 16 & 0xff0000) + (uint8[i2 + 1] << 8 & 65280) + (uint8[i2 + 2] & 255);
 					output.push(tripletToBase64(tmp));
 				}
 				return output.join("");
@@ -329,7 +330,7 @@ var init_iconv_lite = __esmMin((() => {
 				nBits += mLen;
 				for (; nBits > 0; m = m * 256 + buffer[offset + i], i += d, nBits -= 8);
 				if (e === 0) e = 1 - eBias;
-				else if (e === eMax) return m ? NaN : (s ? -1 : 1) * Infinity;
+				else if (e === eMax) return m ? NaN : (s ? -1 : 1) * 1e400;
 				else {
 					m = m + Math.pow(2, mLen);
 					e = e - eBias;
@@ -346,7 +347,7 @@ var init_iconv_lite = __esmMin((() => {
 				var d = isLE ? 1 : -1;
 				var s = value < 0 || value === 0 && 1 / value < 0 ? 1 : 0;
 				value = Math.abs(value);
-				if (isNaN(value) || value === Infinity) {
+				if (isNaN(value) || value === 1e400) {
 					m = isNaN(value) ? 1 : 0;
 					e = eMax;
 				} else {
@@ -387,7 +388,7 @@ var init_iconv_lite = __esmMin((() => {
 			exports.Buffer = Buffer2;
 			exports.SlowBuffer = SlowBuffer;
 			exports.INSPECT_MAX_BYTES = 50;
-			var K_MAX_LENGTH = 2147483647;
+			var K_MAX_LENGTH = 0x7fffffff;
 			exports.kMaxLength = K_MAX_LENGTH;
 			Buffer2.TYPED_ARRAY_SUPPORT = typedArraySupport();
 			if (!Buffer2.TYPED_ARRAY_SUPPORT && typeof console !== "undefined" && typeof console.error === "function") console.error("This browser lacks typed array (Uint8Array) support which is required by `buffer` v5.x. Use `buffer` v4.x if you require old browser support.");
@@ -728,8 +729,8 @@ var init_iconv_lite = __esmMin((() => {
 				if (typeof byteOffset === "string") {
 					encoding = byteOffset;
 					byteOffset = 0;
-				} else if (byteOffset > 2147483647) byteOffset = 2147483647;
-				else if (byteOffset < -2147483648) byteOffset = -2147483648;
+				} else if (byteOffset > 0x7fffffff) byteOffset = 0x7fffffff;
+				else if (byteOffset < -0x80000000) byteOffset = -0x80000000;
 				byteOffset = +byteOffset;
 				if (numberIsNaN(byteOffset)) byteOffset = dir ? 0 : buffer.length - 1;
 				if (byteOffset < 0) byteOffset = buffer.length + byteOffset;
@@ -1097,13 +1098,13 @@ var init_iconv_lite = __esmMin((() => {
 				offset = offset >>> 0;
 				if (!noAssert) checkOffset(offset, 2, this.length);
 				const val = this[offset] | this[offset + 1] << 8;
-				return val & 32768 ? val | 4294901760 : val;
+				return val & 32768 ? val | 0xffff0000 : val;
 			};
 			Buffer2.prototype.readInt16BE = function readInt16BE(offset, noAssert) {
 				offset = offset >>> 0;
 				if (!noAssert) checkOffset(offset, 2, this.length);
 				const val = this[offset + 1] | this[offset] << 8;
-				return val & 32768 ? val | 4294901760 : val;
+				return val & 32768 ? val | 0xffff0000 : val;
 			};
 			Buffer2.prototype.readInt32LE = function readInt32LE(offset, noAssert) {
 				offset = offset >>> 0;
@@ -1212,7 +1213,7 @@ var init_iconv_lite = __esmMin((() => {
 			Buffer2.prototype.writeUint32LE = Buffer2.prototype.writeUInt32LE = function writeUInt32LE(value, offset, noAssert) {
 				value = +value;
 				offset = offset >>> 0;
-				if (!noAssert) checkInt(this, value, offset, 4, 4294967295, 0);
+				if (!noAssert) checkInt(this, value, offset, 4, 0xffffffff, 0);
 				this[offset + 3] = value >>> 24;
 				this[offset + 2] = value >>> 16;
 				this[offset + 1] = value >>> 8;
@@ -1222,7 +1223,7 @@ var init_iconv_lite = __esmMin((() => {
 			Buffer2.prototype.writeUint32BE = Buffer2.prototype.writeUInt32BE = function writeUInt32BE(value, offset, noAssert) {
 				value = +value;
 				offset = offset >>> 0;
-				if (!noAssert) checkInt(this, value, offset, 4, 4294967295, 0);
+				if (!noAssert) checkInt(this, value, offset, 4, 0xffffffff, 0);
 				this[offset] = value >>> 24;
 				this[offset + 1] = value >>> 16;
 				this[offset + 2] = value >>> 8;
@@ -1231,7 +1232,7 @@ var init_iconv_lite = __esmMin((() => {
 			};
 			function wrtBigUInt64LE(buf, value, offset, min, max) {
 				checkIntBI(value, min, max, buf, offset, 7);
-				let lo = Number(value & BigInt(4294967295));
+				let lo = Number(value & BigInt(0xffffffff));
 				buf[offset++] = lo;
 				lo = lo >> 8;
 				buf[offset++] = lo;
@@ -1239,7 +1240,7 @@ var init_iconv_lite = __esmMin((() => {
 				buf[offset++] = lo;
 				lo = lo >> 8;
 				buf[offset++] = lo;
-				let hi = Number(value >> BigInt(32) & BigInt(4294967295));
+				let hi = Number(value >> BigInt(32) & BigInt(0xffffffff));
 				buf[offset++] = hi;
 				hi = hi >> 8;
 				buf[offset++] = hi;
@@ -1251,7 +1252,7 @@ var init_iconv_lite = __esmMin((() => {
 			}
 			function wrtBigUInt64BE(buf, value, offset, min, max) {
 				checkIntBI(value, min, max, buf, offset, 7);
-				let lo = Number(value & BigInt(4294967295));
+				let lo = Number(value & BigInt(0xffffffff));
 				buf[offset + 7] = lo;
 				lo = lo >> 8;
 				buf[offset + 6] = lo;
@@ -1259,7 +1260,7 @@ var init_iconv_lite = __esmMin((() => {
 				buf[offset + 5] = lo;
 				lo = lo >> 8;
 				buf[offset + 4] = lo;
-				let hi = Number(value >> BigInt(32) & BigInt(4294967295));
+				let hi = Number(value >> BigInt(32) & BigInt(0xffffffff));
 				buf[offset + 3] = hi;
 				hi = hi >> 8;
 				buf[offset + 2] = hi;
@@ -1336,7 +1337,7 @@ var init_iconv_lite = __esmMin((() => {
 			Buffer2.prototype.writeInt32LE = function writeInt32LE(value, offset, noAssert) {
 				value = +value;
 				offset = offset >>> 0;
-				if (!noAssert) checkInt(this, value, offset, 4, 2147483647, -2147483648);
+				if (!noAssert) checkInt(this, value, offset, 4, 0x7fffffff, -0x80000000);
 				this[offset] = value & 255;
 				this[offset + 1] = value >>> 8;
 				this[offset + 2] = value >>> 16;
@@ -1346,8 +1347,8 @@ var init_iconv_lite = __esmMin((() => {
 			Buffer2.prototype.writeInt32BE = function writeInt32BE(value, offset, noAssert) {
 				value = +value;
 				offset = offset >>> 0;
-				if (!noAssert) checkInt(this, value, offset, 4, 2147483647, -2147483648);
-				if (value < 0) value = 4294967295 + value + 1;
+				if (!noAssert) checkInt(this, value, offset, 4, 0x7fffffff, -0x80000000);
+				if (value < 0) value = 0xffffffff + value + 1;
 				this[offset] = value >>> 24;
 				this[offset + 1] = value >>> 16;
 				this[offset + 2] = value >>> 8;
@@ -1534,7 +1535,7 @@ var init_iconv_lite = __esmMin((() => {
 				return str;
 			}
 			function utf8ToBytes(string, units) {
-				units = units || Infinity;
+				units = units || 1e400;
 				let codePoint;
 				const length = string.length;
 				let leadSurrogate = null;
@@ -10764,7 +10765,6 @@ function BinaryReader(mixed, start, end) {
 }
 var _global$1, bf_byteBuff, bf_wba, bf_wia;
 var init_BinaryReader = __esmMin((() => {
-	init_Struct();
 	init_CodepageManager();
 	_global$1 = typeof self !== "undefined" ? self : window;
 	_global$1.SEEK_CUR = 1;
@@ -79989,13 +79989,14 @@ var init_PacketLength = __esmMin((() => {
 	};
 }));
 // \0vite/preload-helper.js
-var scriptRel, assetsURL, seen, isCssPreloadUrl, preloadOnce, __vitePreload;
+var scriptRel, assetsURL, seen, failedCssLinks, isCssPreloadUrl, preloadOnce, __vitePreload;
 var init_preload_helper = __esmMin((() => {
 	scriptRel = "modulepreload";
 	assetsURL = function(dep, importerUrl) {
 		return new URL(dep, importerUrl).href;
 	};
 	seen = {};
+	failedCssLinks = {};
 	isCssPreloadUrl = function isCssPreloadUrl(url) {
 		return url.pathname.endsWith(".css");
 	};
@@ -80009,7 +80010,7 @@ var init_preload_helper = __esmMin((() => {
 		const preloadPromise = promise.then(() => {
 			seen[href] = void 0;
 		}, (err) => {
-			seen[href] = void 0;
+			delete seen[href];
 			throw err;
 		});
 		seen[href] = preloadPromise;
@@ -80055,20 +80056,26 @@ var init_preload_helper = __esmMin((() => {
 							if (link.rel === "stylesheet") preloadedHrefs.styles.add(link.href);
 						}
 					}
-					if ((isCss ? preloadedHrefs.styles : preloadedHrefs.all).has(dep.href)) return;
+					const preloadedHrefSet = isCss ? preloadedHrefs.styles : preloadedHrefs.all;
+					const failedCssLink = isCss ? failedCssLinks[dep.href] : void 0;
+					if (!failedCssLink && preloadedHrefSet.has(dep.href)) return;
 					const link = document.createElement("link");
 					link.rel = isCss ? "stylesheet" : scriptRel;
 					if (!isCss) link.as = "script";
 					link.crossOrigin = "";
 					link.href = dep.href;
 					if (cspNonce) link.setAttribute("nonce", cspNonce);
-					document.head.appendChild(link);
+					if (failedCssLink) delete failedCssLinks[dep.href];
+					if (failedCssLink?.isConnected) failedCssLink.replaceWith(link);
+					else document.head.appendChild(link);
 					if (isCss) return new Promise((res, rej) => {
 						const handleSettle = (e) => {
 							link.removeEventListener("load", handleSettle);
 							link.removeEventListener("error", handleSettle);
-							if (e.type === "error") rej(/* @__PURE__ */ new Error(`Unable to preload CSS for ${dep}`));
-							else res(e);
+							if (e.type === "error") {
+								failedCssLinks[dep.href] = link;
+								rej(/* @__PURE__ */ new Error(`Unable to preload CSS for ${dep}`));
+							} else res(e);
 						};
 						link.addEventListener("load", handleSettle);
 						link.addEventListener("error", handleSettle);
@@ -80607,8 +80614,8 @@ var init_Targa = __esmMin((() => {
 					}
 					break;
 				case 32: {
-					const MAGENTA_MASK = 16711935;
-					const PIXEL_MASK = 16777215;
+					const MAGENTA_MASK = 0xff00ff;
+					const PIXEL_MASK = 0xffffff;
 					for (let y = y_start; y !== y_end; y += y_step) {
 						const rowOffset = y * width;
 						for (let x = x_start; x !== x_end; x += x_step) {
@@ -80681,7 +80688,6 @@ function UIClamp(el, WIDTH, HEIGHT, magnet) {
 		if (magnet.RIGHT) el.style.left = WIDTH - width + "px";
 	}
 }
-var init_ClampToViewport = __esmMin((() => {}));
 // src/UI/UIScale.js
 /**
 * The name a component is scaled by: the window it was cloned from (every
@@ -81368,7 +81374,7 @@ var init_Sprite = __esmMin((() => {
 						const dstRow = (height - y - 1) * width;
 						for (let x = 0; x < width; ++x) {
 							const pixel = frameData32[srcRow + x];
-							data32[dstRow + x] = (pixel & 255) << 24 | (pixel & 65280) << 8 | (pixel & 16711680) >> 8 | (pixel & 4278190080) >>> 24;
+							data32[dstRow + x] = (pixel & 255) << 24 | (pixel & 65280) << 8 | (pixel & 0xff0000) >> 8 | (pixel & 0xff000000) >>> 24;
 						}
 					}
 				}
@@ -81420,7 +81426,7 @@ var init_Sprite = __esmMin((() => {
 			let out;
 			const output = new Array(count);
 			let pal32 = null;
-			const MAGENTA = 4294902015;
+			const MAGENTA = 0xffff00ff;
 			const wasmInstance = getSpriteCompileWasm();
 			let wasmMem = null;
 			let wasmPalPtr = 0;
@@ -86828,16 +86834,16 @@ var init_Altitude = __esmMin((() => {
 		5: Altitude.TYPE.SNIPABLE,
 		6: Altitude.TYPE.WALKABLE | Altitude.TYPE.SNIPABLE,
 		[-1]: Altitude.TYPE.NONE,
-		[2147483648]: Altitude.TYPE.WALKABLE | Altitude.TYPE.SNIPABLE,
-		[2147483649]: Altitude.TYPE.NONE,
-		[2147483650]: Altitude.TYPE.WALKABLE | Altitude.TYPE.SNIPABLE,
-		[2147483651]: Altitude.TYPE.WALKABLE | Altitude.TYPE.SNIPABLE | Altitude.TYPE.WATER,
-		[2147483652]: Altitude.TYPE.NONE,
-		[2147483653]: Altitude.TYPE.WALKABLE | Altitude.TYPE.SNIPABLE,
-		[2147483654]: Altitude.TYPE.WALKABLE | Altitude.TYPE.SNIPABLE,
-		[2147483655]: Altitude.TYPE.NONE,
-		[2147483656]: Altitude.TYPE.NONE,
-		[2147483657]: Altitude.TYPE.NONE
+		[0x80000000]: Altitude.TYPE.WALKABLE | Altitude.TYPE.SNIPABLE,
+		[0x80000001]: Altitude.TYPE.NONE,
+		[0x80000002]: Altitude.TYPE.WALKABLE | Altitude.TYPE.SNIPABLE,
+		[0x80000003]: Altitude.TYPE.WALKABLE | Altitude.TYPE.SNIPABLE | Altitude.TYPE.WATER,
+		[0x80000004]: Altitude.TYPE.NONE,
+		[0x80000005]: Altitude.TYPE.WALKABLE | Altitude.TYPE.SNIPABLE,
+		[0x80000006]: Altitude.TYPE.WALKABLE | Altitude.TYPE.SNIPABLE,
+		[0x80000007]: Altitude.TYPE.NONE,
+		[0x80000008]: Altitude.TYPE.NONE,
+		[0x80000009]: Altitude.TYPE.NONE
 	};
 }));
 // src/Utils/gl-matrix.js
@@ -104599,7 +104605,6 @@ async function loadItemPackages(lua, luaPath, packetver, loadFile, decode, suppl
 	if (!packages.size) console.warn("Selection package metadata unavailable; package boxes cannot be opened.");
 	return packages;
 }
-var init_ItemPackages = __esmMin((() => {}));
 // src/DB/Items/HatTable.js
 var HatTable_default;
 var init_HatTable = __esmMin((() => {
@@ -150700,7 +150705,7 @@ function serializeValue(value, options) {
 	if (Array.isArray(value)) return serializeArray(value, options);
 	if (value === void 0) return options.ignoreUndefined ? void 0 : null;
 	if (value instanceof Date || isDate$1(value)) {
-		const dateNum = value.getTime(), inRange = dateNum > -1 && dateNum < 0xe677d21fdc00;
+		const dateNum = value.getTime(), inRange = dateNum > -1 && dateNum < 2534023008e5;
 		if (options.legacy) return options.relaxed && inRange ? { $date: value.getTime() } : { $date: getISOString(value) };
 		return options.relaxed && inRange ? { $date: getISOString(value) } : { $date: { $numberLong: value.getTime().toString() } };
 	}
@@ -150902,7 +150907,7 @@ function deserializeStream(data, startIndex, numberOfDocuments, documents, docSt
 	}
 	return index;
 }
-var TypedArrayPrototypeGetSymbolToStringTag, BSON_MAJOR_VERSION, BSON_VERSION_SYMBOL, BSON_INT32_MAX, BSON_INT32_MIN, BSON_INT64_MAX, BSON_INT64_MIN, JS_INT_MAX, JS_INT_MIN, BSON_DATA_NUMBER, BSON_DATA_STRING, BSON_DATA_OBJECT, BSON_DATA_ARRAY, BSON_DATA_BINARY, BSON_DATA_UNDEFINED, BSON_DATA_OID, BSON_DATA_BOOLEAN, BSON_DATA_DATE, BSON_DATA_NULL, BSON_DATA_REGEXP, BSON_DATA_DBPOINTER, BSON_DATA_CODE, BSON_DATA_SYMBOL, BSON_DATA_CODE_W_SCOPE, BSON_DATA_INT, BSON_DATA_TIMESTAMP, BSON_DATA_LONG, BSON_DATA_DECIMAL128, BSON_DATA_MIN_KEY, BSON_DATA_MAX_KEY, BSON_BINARY_SUBTYPE_DEFAULT, BSON_BINARY_SUBTYPE_UUID_NEW, BSONType, BSONError, BSONVersionError, BSONRuntimeError, BSONOffsetError, TextDecoderFatal, TextDecoderNonFatal, nodeJsByteUtils, webRandomBytes, HEX_DIGIT, webByteUtils, ByteUtils, bsonType, BSONValue, FLOAT, FLOAT_BYTES, isBigEndian, NumberUtils, Binary, UUID_BYTE_LENGTH, UUID_WITHOUT_DASHES, UUID_WITH_DASHES, UUID, Code, DBRef, wasm, TWO_PWR_16_DBL, TWO_PWR_24_DBL, TWO_PWR_32_DBL, TWO_PWR_64_DBL, TWO_PWR_63_DBL, INT_CACHE, UINT_CACHE, MAX_INT64_STRING_LENGTH, DECIMAL_REG_EX, Long, PARSE_STRING_REGEXP, PARSE_INF_REGEXP, PARSE_NAN_REGEXP, EXPONENT_MAX, EXPONENT_MIN, EXPONENT_BIAS, MAX_DIGITS, NAN_BUFFER, INF_NEGATIVE_BUFFER, INF_POSITIVE_BUFFER, EXPONENT_REGEX, COMBINATION_MASK, EXPONENT_MASK, COMBINATION_INFINITY, COMBINATION_NAN, Decimal128, Double, Int32, MaxKey, MinKey, __idCache, byteToHex, hexCharCodeToNibble, ObjectId, BSONRegExp, BSONSymbol, LongWithoutOverridesClass, Timestamp, JS_INT_MAX_LONG, JS_INT_MIN_LONG, allowedDBRefKeys, regexp, ignoreKeys, keysToCodecs, BSON_TYPE_MAPPINGS, EJSON, BSONElementType, onDemand, MAXSIZE, buffer, bson;
+var TypedArrayPrototypeGetSymbolToStringTag, BSON_MAJOR_VERSION, BSON_VERSION_SYMBOL, BSON_INT32_MAX, BSON_INT32_MIN, BSON_INT64_MAX, BSON_INT64_MIN, JS_INT_MAX, JS_INT_MIN, BSON_DATA_NUMBER, BSON_DATA_STRING, BSON_DATA_OBJECT, BSON_DATA_ARRAY, BSON_DATA_BINARY, BSON_DATA_UNDEFINED, BSON_DATA_OID, BSON_DATA_BOOLEAN, BSON_DATA_DATE, BSON_DATA_NULL, BSON_DATA_REGEXP, BSON_DATA_DBPOINTER, BSON_DATA_CODE, BSON_DATA_SYMBOL, BSON_DATA_CODE_W_SCOPE, BSON_DATA_INT, BSON_DATA_TIMESTAMP, BSON_DATA_LONG, BSON_DATA_DECIMAL128, BSON_DATA_MIN_KEY, BSON_DATA_MAX_KEY, BSON_BINARY_SUBTYPE_DEFAULT, BSON_BINARY_SUBTYPE_UUID_NEW, BSONType, BSONError, BSONVersionError, BSONRuntimeError, BSONOffsetError, TextDecoderFatal, TextDecoderNonFatal, nodeJsByteUtils, webRandomBytes, HEX_DIGIT, webByteUtils, ByteUtils, bsonType, BSONValue, FLOAT, INT64, BYTES, isBigEndian, NumberUtils, Binary, UUID_BYTE_LENGTH, UUID_WITHOUT_DASHES, UUID_WITH_DASHES, UUID, Code, DBRef, wasm, TWO_PWR_16_DBL, TWO_PWR_24_DBL, TWO_PWR_32_DBL, TWO_PWR_64_DBL, TWO_PWR_63_DBL, INT_CACHE, UINT_CACHE, MAX_INT64_STRING_LENGTH, DECIMAL_REG_EX, Long, PARSE_STRING_REGEXP, PARSE_INF_REGEXP, PARSE_NAN_REGEXP, EXPONENT_MAX, EXPONENT_MIN, EXPONENT_BIAS, MAX_DIGITS, NAN_BUFFER, INF_NEGATIVE_BUFFER, INF_POSITIVE_BUFFER, EXPONENT_REGEX, COMBINATION_MASK, EXPONENT_MASK, COMBINATION_INFINITY, COMBINATION_NAN, Decimal128, Double, Int32, MaxKey, MinKey, __idCache, byteToHex, hexCharCodeToNibble, ObjectId, BSONRegExp, BSONSymbol, LongWithoutOverridesClass, Timestamp, JS_INT_MAX_LONG, JS_INT_MIN_LONG, allowedDBRefKeys, regexp, ignoreKeys, keysToCodecs, BSON_TYPE_MAPPINGS, EJSON, BSONElementType, onDemand, MAXSIZE, buffer, bson;
 var init_bson = __esmMin((() => {
 	TypedArrayPrototypeGetSymbolToStringTag = (() => {
 		const g = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), Symbol.toStringTag).get;
@@ -150910,8 +150915,8 @@ var init_bson = __esmMin((() => {
 	})();
 	BSON_MAJOR_VERSION = 7;
 	BSON_VERSION_SYMBOL = Symbol.for("@@mdb.bson.version");
-	BSON_INT32_MAX = 2147483647;
-	BSON_INT32_MIN = -2147483648;
+	BSON_INT32_MAX = 0x7fffffff;
+	BSON_INT32_MIN = -0x80000000;
 	BSON_INT64_MAX = Math.pow(2, 63) - 1;
 	BSON_INT64_MIN = -Math.pow(2, 63);
 	JS_INT_MAX = Math.pow(2, 53);
@@ -151230,9 +151235,10 @@ var init_bson = __esmMin((() => {
 		}
 	};
 	FLOAT = /* @__PURE__ */ new Float64Array(1);
-	FLOAT_BYTES = new Uint8Array(FLOAT.buffer, 0, 8);
-	FLOAT[0] = -1;
-	isBigEndian = FLOAT_BYTES[7] === 0;
+	INT64 = new BigInt64Array(FLOAT.buffer, 0, 1);
+	BYTES = new Uint8Array(FLOAT.buffer, 0, 8);
+	INT64[0] = 72623859790382856n;
+	isBigEndian = BYTES[7] === 8;
 	NumberUtils = {
 		isBigEndian,
 		getNonnegativeInt32LE(source, offset) {
@@ -151248,30 +151254,52 @@ var init_bson = __esmMin((() => {
 		getUint32BE(source, offset) {
 			return source[offset + 3] + source[offset + 2] * 256 + source[offset + 1] * 65536 + source[offset] * 16777216;
 		},
-		getBigInt64LE(source, offset) {
-			const hi = BigInt(source[offset + 4] + source[offset + 5] * 256 + source[offset + 6] * 65536 + (source[offset + 7] << 24));
-			const lo = BigInt(source[offset] + source[offset + 1] * 256 + source[offset + 2] * 65536 + source[offset + 3] * 16777216);
-			return (hi << 32n) + lo;
+		getBigInt64LE: isBigEndian ? (source, offset) => {
+			const first = source[offset];
+			const final = source[offset + 7];
+			if (first === void 0 || final === void 0) throw new BSONError("Attempt to access memory outside buffer bounds");
+			BYTES[7] = first;
+			BYTES[6] = source[offset + 1];
+			BYTES[5] = source[offset + 2];
+			BYTES[4] = source[offset + 3];
+			BYTES[3] = source[offset + 4];
+			BYTES[2] = source[offset + 5];
+			BYTES[1] = source[offset + 6];
+			BYTES[0] = final;
+			return INT64[0];
+		} : (source, offset) => {
+			const first = source[offset];
+			const final = source[offset + 7];
+			if (first === void 0 || final === void 0) throw new BSONError("Attempt to access memory outside buffer bounds");
+			BYTES[0] = first;
+			BYTES[1] = source[offset + 1];
+			BYTES[2] = source[offset + 2];
+			BYTES[3] = source[offset + 3];
+			BYTES[4] = source[offset + 4];
+			BYTES[5] = source[offset + 5];
+			BYTES[6] = source[offset + 6];
+			BYTES[7] = final;
+			return INT64[0];
 		},
 		getFloat64LE: isBigEndian ? (source, offset) => {
-			FLOAT_BYTES[7] = source[offset];
-			FLOAT_BYTES[6] = source[offset + 1];
-			FLOAT_BYTES[5] = source[offset + 2];
-			FLOAT_BYTES[4] = source[offset + 3];
-			FLOAT_BYTES[3] = source[offset + 4];
-			FLOAT_BYTES[2] = source[offset + 5];
-			FLOAT_BYTES[1] = source[offset + 6];
-			FLOAT_BYTES[0] = source[offset + 7];
+			BYTES[7] = source[offset];
+			BYTES[6] = source[offset + 1];
+			BYTES[5] = source[offset + 2];
+			BYTES[4] = source[offset + 3];
+			BYTES[3] = source[offset + 4];
+			BYTES[2] = source[offset + 5];
+			BYTES[1] = source[offset + 6];
+			BYTES[0] = source[offset + 7];
 			return FLOAT[0];
 		} : (source, offset) => {
-			FLOAT_BYTES[0] = source[offset];
-			FLOAT_BYTES[1] = source[offset + 1];
-			FLOAT_BYTES[2] = source[offset + 2];
-			FLOAT_BYTES[3] = source[offset + 3];
-			FLOAT_BYTES[4] = source[offset + 4];
-			FLOAT_BYTES[5] = source[offset + 5];
-			FLOAT_BYTES[6] = source[offset + 6];
-			FLOAT_BYTES[7] = source[offset + 7];
+			BYTES[0] = source[offset];
+			BYTES[1] = source[offset + 1];
+			BYTES[2] = source[offset + 2];
+			BYTES[3] = source[offset + 3];
+			BYTES[4] = source[offset + 4];
+			BYTES[5] = source[offset + 5];
+			BYTES[6] = source[offset + 6];
+			BYTES[7] = source[offset + 7];
 			return FLOAT[0];
 		},
 		setInt32BE(destination, offset, value) {
@@ -151294,47 +151322,50 @@ var init_bson = __esmMin((() => {
 			destination[offset + 3] = value;
 			return 4;
 		},
-		setBigInt64LE(destination, offset, value) {
-			const mask32bits = 4294967295n;
-			let lo = Number(value & mask32bits);
-			destination[offset] = lo;
-			lo >>= 8;
-			destination[offset + 1] = lo;
-			lo >>= 8;
-			destination[offset + 2] = lo;
-			lo >>= 8;
-			destination[offset + 3] = lo;
-			let hi = Number(value >> 32n & mask32bits);
-			destination[offset + 4] = hi;
-			hi >>= 8;
-			destination[offset + 5] = hi;
-			hi >>= 8;
-			destination[offset + 6] = hi;
-			hi >>= 8;
-			destination[offset + 7] = hi;
+		setBigInt64LE: isBigEndian ? (destination, offset, value) => {
+			INT64[0] = value;
+			destination[offset] = BYTES[7];
+			destination[offset + 1] = BYTES[6];
+			destination[offset + 2] = BYTES[5];
+			destination[offset + 3] = BYTES[4];
+			destination[offset + 4] = BYTES[3];
+			destination[offset + 5] = BYTES[2];
+			destination[offset + 6] = BYTES[1];
+			destination[offset + 7] = BYTES[0];
+			return 8;
+		} : (destination, offset, value) => {
+			INT64[0] = value;
+			destination[offset] = BYTES[0];
+			destination[offset + 1] = BYTES[1];
+			destination[offset + 2] = BYTES[2];
+			destination[offset + 3] = BYTES[3];
+			destination[offset + 4] = BYTES[4];
+			destination[offset + 5] = BYTES[5];
+			destination[offset + 6] = BYTES[6];
+			destination[offset + 7] = BYTES[7];
 			return 8;
 		},
 		setFloat64LE: isBigEndian ? (destination, offset, value) => {
 			FLOAT[0] = value;
-			destination[offset] = FLOAT_BYTES[7];
-			destination[offset + 1] = FLOAT_BYTES[6];
-			destination[offset + 2] = FLOAT_BYTES[5];
-			destination[offset + 3] = FLOAT_BYTES[4];
-			destination[offset + 4] = FLOAT_BYTES[3];
-			destination[offset + 5] = FLOAT_BYTES[2];
-			destination[offset + 6] = FLOAT_BYTES[1];
-			destination[offset + 7] = FLOAT_BYTES[0];
+			destination[offset] = BYTES[7];
+			destination[offset + 1] = BYTES[6];
+			destination[offset + 2] = BYTES[5];
+			destination[offset + 3] = BYTES[4];
+			destination[offset + 4] = BYTES[3];
+			destination[offset + 5] = BYTES[2];
+			destination[offset + 6] = BYTES[1];
+			destination[offset + 7] = BYTES[0];
 			return 8;
 		} : (destination, offset, value) => {
 			FLOAT[0] = value;
-			destination[offset] = FLOAT_BYTES[0];
-			destination[offset + 1] = FLOAT_BYTES[1];
-			destination[offset + 2] = FLOAT_BYTES[2];
-			destination[offset + 3] = FLOAT_BYTES[3];
-			destination[offset + 4] = FLOAT_BYTES[4];
-			destination[offset + 5] = FLOAT_BYTES[5];
-			destination[offset + 6] = FLOAT_BYTES[6];
-			destination[offset + 7] = FLOAT_BYTES[7];
+			destination[offset] = BYTES[0];
+			destination[offset + 1] = BYTES[1];
+			destination[offset + 2] = BYTES[2];
+			destination[offset + 3] = BYTES[3];
+			destination[offset + 4] = BYTES[4];
+			destination[offset + 5] = BYTES[5];
+			destination[offset + 6] = BYTES[6];
+			destination[offset + 7] = BYTES[7];
 			return 8;
 		}
 	};
@@ -152062,8 +152093,8 @@ var init_bson = __esmMin((() => {
 		static ONE = Long.fromInt(1);
 		static UONE = Long.fromInt(1, true);
 		static NEG_ONE = Long.fromInt(-1);
-		static MAX_VALUE = Long.fromBits(-1, 2147483647, false);
-		static MIN_VALUE = Long.fromBits(0, -2147483648, false);
+		static MAX_VALUE = Long.fromBits(-1, 0x7fffffff, false);
+		static MIN_VALUE = Long.fromBits(0, -0x80000000, false);
 		static fromBits(lowBits, highBits, unsigned) {
 			return new Long(lowBits, highBits, unsigned);
 		}
@@ -152208,7 +152239,7 @@ var init_bson = __esmMin((() => {
 			if (!Long.isLong(divisor)) divisor = Long.fromValue(divisor);
 			if (divisor.isZero()) throw new BSONError("division by zero");
 			if (wasm) {
-				if (!this.unsigned && this.high === -2147483648 && divisor.low === -1 && divisor.high === -1) return this;
+				if (!this.unsigned && this.high === -0x80000000 && divisor.low === -1 && divisor.high === -1) return this;
 				const low = (this.unsigned ? wasm.div_u : wasm.div_s)(this.low, this.high, divisor.low, divisor.high);
 				return Long.fromBits(low, wasm.get_high(), this.unsigned);
 			}
@@ -152856,7 +152887,7 @@ var init_bson = __esmMin((() => {
 				dec.high = dec.high.or(significand.high.and(Long.fromNumber(0x7fffffffffff)));
 			} else {
 				dec.high = dec.high.or(Long.fromNumber(biasedExponent & 16383).shiftLeft(49));
-				dec.high = dec.high.or(significand.high.and(Long.fromNumber(562949953421311)));
+				dec.high = dec.high.or(significand.high.and(Long.fromNumber(0x1ffffffffffff)));
 			}
 			dec.low = significand.low;
 			if (isNegative) dec.high = dec.high.or(Long.fromString("9223372036854775808"));
@@ -152999,8 +153030,8 @@ var init_bson = __esmMin((() => {
 		static fromString(value) {
 			const coercedValue = Number(value);
 			if (value === "NaN") return new Double(NaN);
-			if (value === "Infinity") return new Double(Infinity);
-			if (value === "-Infinity") return new Double(-Infinity);
+			if (value === "Infinity") return new Double(1e400);
+			if (value === "-Infinity") return new Double(-1e400);
 			if (!Number.isFinite(coercedValue)) throw new BSONError(`Input: ${value} is not representable as a Double`);
 			if (value.trim() !== value) throw new BSONError(`Input: '${value}' contains whitespace`);
 			if (value === "") throw new BSONError(`Input is an empty string`);
@@ -153169,10 +153200,10 @@ var init_bson = __esmMin((() => {
 				const time = Math.floor(Date.now() / 1e3);
 				const inc = ObjectId.getInc();
 				const pu = ObjectId.PROCESS_UNIQUE ??= ByteUtils.randomBytes(5);
-				this.i0 = time >>> 8 & 16777215;
+				this.i0 = time >>> 8 & 0xffffff;
 				this.i1 = (time & 255) << 16 | pu[0] << 8 | pu[1];
 				this.i2 = pu[2] << 16 | pu[3] << 8 | pu[4];
-				this.i3 = inc & 16777215;
+				this.i3 = inc & 0xffffff;
 			} else if (ArrayBuffer.isView(workingId) && workingId.byteLength === 12) this.setFromBytes(workingId instanceof Uint8Array ? workingId : ByteUtils.toLocalBufferType(workingId));
 			else if (typeof workingId === "string") {
 				if (ObjectId.validateHexString(workingId)) {
@@ -153426,8 +153457,8 @@ var init_bson = __esmMin((() => {
 				const i = Number(low.i);
 				if (t < 0 || Number.isNaN(t)) throw new BSONError("Timestamp constructed from { t, i } must provide a positive t");
 				if (i < 0 || Number.isNaN(i)) throw new BSONError("Timestamp constructed from { t, i } must provide a positive i");
-				if (t > 4294967295) throw new BSONError("Timestamp constructed from { t, i } must provide t equal or less than uint32 max");
-				if (i > 4294967295) throw new BSONError("Timestamp constructed from { t, i } must provide i equal or less than uint32 max");
+				if (t > 0xffffffff) throw new BSONError("Timestamp constructed from { t, i } must provide t equal or less than uint32 max");
+				if (i > 0xffffffff) throw new BSONError("Timestamp constructed from { t, i } must provide i equal or less than uint32 max");
 				super(i, t, true);
 			} else throw new BSONError("A Timestamp can only be constructed with: bigint, Long, or { t: number; i: number }");
 		}
@@ -160898,7 +160929,6 @@ function mergeSignboards(signboardArray, signboardDict = {}) {
 	}
 	return signboardDict;
 }
-var init_SignboardMerge = __esmMin((() => {}));
 // src/Utils/BinaryWriter.js
 /**
 * BinaryWriter
@@ -160944,7 +160974,7 @@ var init_BinaryWriter = __esmMin((() => {
 		if (len) str = String(str).substr(0, len);
 		let i, count;
 		const data = CodepageManager.encode(str, "utf-8");
-		if (!len && data.length > str.length) {}
+		!len && (data.length, str.length);
 		for (i = 0, count = len || data.length; i < count; ++i) this.setUint8(offset + i, data[i]);
 	};
 	/**
@@ -161160,7 +161190,6 @@ var NAME_LENGTH, MAP_NAME_LENGTH_EXT, PACKET, RENEWAL, CLASSIC, UNUSED_PACKET;
 var init_PacketStructure = __esmMin((() => {
 	init_BinaryWriter();
 	init_PacketVerManager();
-	init_Struct();
 	init_Configs();
 	NAME_LENGTH = 24;
 	MAP_NAME_LENGTH_EXT = 16;
@@ -207890,7 +207919,7 @@ function Init$12() {
 function Process(view) {
 	if (_available) {
 		let cmd = view.getInt16(0, true);
-		_keys[0] = imul(_keys[0], _keys[1]) + _keys[2] & 4294967295;
+		_keys[0] = imul(_keys[0], _keys[1]) + _keys[2] & 0xffffffff;
 		cmd ^= _keys[0] >> 16 & 32767;
 		view.setInt16(0, cmd, true);
 	}
@@ -207911,49 +207940,49 @@ var init_PacketCrypt = __esmMin((() => {
 	_available = false;
 	KeysTable = {
 		20101123: [
-			1228242290,
+			0x49357d72,
 			583233697,
-			1602446737
+			0x5f836591
 		],
 		20101124: [
-			1228242290,
+			0x49357d72,
 			583233697,
-			1602446737
+			0x5f836591
 		],
 		20101126: [
-			1228242290,
+			0x49357d72,
 			583233697,
-			1602446737
+			0x5f836591
 		],
 		20101130: [
 			925260092,
-			251485928,
-			2030267897
+			0xefd5ee8,
+			0x79036df9
 		],
 		20101207: [
-			1712394514,
+			0x66111112,
 			729502634,
 			82275832
 		],
 		20101214: [
-			1582521606,
-			1311342350,
-			1074490072
+			0x5e535d06,
+			0x4e297f0e,
+			0x400b6ad8
 		],
 		20101221: [
 			71845482,
-			1096108745,
-			1531383986
+			0x41554ac9,
+			0x5b4710b2
 		],
 		20101228: [
-			1355167909,
-			1274571552,
-			1208760134
+			0x50c638a5,
+			0x4bf86b20,
+			0x480c3746
 		],
 		20110104: [
-			1440432159,
+			0x55db401f,
 			75320834,
-			1838100131
+			0x6d8f2ea3
 		],
 		20110111: [
 			761225986,
@@ -207961,103 +207990,103 @@ var init_PacketCrypt = __esmMin((() => {
 			970351062
 		],
 		20110118: [
-			1014463789,
+			0x3c777d2d,
 			5511709,
-			1577079714
+			0x5e0053a2
 		],
 		20110125: [
-			1807240112,
-			1275085698,
+			0x6bb84bb0,
+			0x4c004382,
 			279851616
 		],
 		20110126: [
-			1807240112,
-			1275085698,
+			0x6bb84bb0,
+			0x4c004382,
 			279851616
 		],
 		20110131: [
-			1753685602,
-			1624339046,
-			1953656234
+			0x68871e62,
+			0x60d17266,
+			0x74726daa
 		],
 		20110201: [
-			1753685602,
-			1624339046,
-			1953656234
+			0x68871e62,
+			0x60d17266,
+			0x74726daa
 		],
 		20110208: [
-			1924812445,
+			0x72ba4e9d,
 			673062385,
 			545412522
 		],
 		20110210: [
-			1924812445,
+			0x72ba4e9d,
 			673062385,
 			545412522
 		],
 		20110215: [
 			454511990,
 			838881300,
-			2072736469
+			0x7b8b72d5
 		],
 		20110222: [
-			1224162134,
+			0x48f73b56,
 			358579558,
-			1152079822
+			0x44ab57ce
 		],
 		20110223: [
-			1224162134,
+			0x48f73b56,
 			358579558,
-			1152079822
+			0x44ab57ce
 		],
 		20110224: [
-			1224162134,
+			0x48f73b56,
 			358579558,
-			1152079822
+			0x44ab57ce
 		],
 		20110225: [
-			1224162134,
+			0x48f73b56,
 			358579558,
-			1152079822
+			0x44ab57ce
 		],
 		20110228: [
 			641228479,
-			2056025396,
-			1622027316
+			0x7a8c7534,
+			0x60ae2c34
 		],
 		20110308: [
 			4135712,
-			2048791203,
+			0x7a1e12a3,
 			882461357
 		],
 		20110309: [
 			4135712,
-			2048791203,
+			0x7a1e12a3,
 			882461357
 		],
 		20110315: [
-			1654029693,
+			0x62967d7d,
 			881016090,
 			651452106
 		],
 		20110316: [
-			1654029693,
+			0x62967d7d,
 			881016090,
 			651452106
 		],
 		20110322: [
-			1483759996,
-			1670206326,
-			1939818519
+			0x5870617c,
+			0x638d5376,
+			0x739f4817
 		],
 		20110329: [
-			110103479,
-			1172007035,
+			0x6900bb7,
+			0x45db687b,
 			427491707
 		],
 		20110330: [
-			110103479,
-			1172007035,
+			0x6900bb7,
+			0x45db687b,
 			427491707
 		],
 		20110405: [
@@ -208066,124 +208095,124 @@ var init_PacketCrypt = __esmMin((() => {
 			526667739
 		],
 		20110412: [
-			1038642172,
-			232030080,
-			1112022171
+			0x3de86bfc,
+			0xdd47f80,
+			0x42481c9b
 		],
 		20110419: [
 			638005764,
-			1644247633,
+			0x62013a51,
 			581720288
 		],
 		20110426: [
 			958927865,
-			160452692,
-			1088123694
+			0x9905054,
+			0x40db732e
 		],
 		20110503: [
 			683553518,
 			491810763,
-			1669538849
+			0x63832421
 		],
 		20110511: [
-			1785812787,
-			1012665716,
-			1082804460
+			0x6a715733,
+			0x3c5c0d74,
+			0x408a48ec
 		],
 		20110517: [
-			134089842,
-			1182165933,
-			1588925034
+			0x7fe0c72,
+			0x46766bad,
+			0x5eb5126a
 		],
 		20110523: [
-			1763076374,
-			1763076374,
-			1763076374
+			0x69166916,
+			0x69166916,
+			0x69166916
 		],
 		20110526: [
-			1763076374,
-			1763076374,
-			1763076374
+			0x69166916,
+			0x69166916,
+			0x69166916
 		],
 		20110531: [
-			1522150524,
-			1020403827,
-			2023045512
+			0x5aba2c7c,
+			0x3cd22073,
+			0x78953988
 		],
 		20110607: [
-			1991262828,
-			232213995,
+			0x76b0426c,
+			0xdd74deb,
 			529670798
 		],
 		20110608: [
-			1991262828,
-			232213995,
+			0x76b0426c,
+			0xdd74deb,
 			529670798
 		],
 		20110609: [
-			1991262828,
-			232213995,
+			0x76b0426c,
+			0xdd74deb,
 			529670798
 		],
 		20110614: [
-			1464402555,
-			1903233394,
-			1527342197
+			0x5749027b,
+			0x71710972,
+			0x5b096475
 		],
 		20110620: [
 			974610644,
 			625872377,
-			1141777239
+			0x440e2357
 		],
 		20110627: [
-			1056713149,
-			1771981585,
-			2073037331
+			0x3efc29bd,
+			0x699e4b11,
+			0x7b900a13
 		],
 		20110705: [
-			1216354910,
-			1761376038,
-			136150894
+			0x48801a5e,
+			0x68fc7726,
+			0x81d7f6e
 		],
 		20110711: [
-			1218204747,
+			0x489c544b,
 			867834917,
 			770076238
 		],
 		20110713: [
-			1218204747,
+			0x489c544b,
 			867834917,
 			770076238
 		],
 		20110718: [
-			138823284,
+			0x8464674,
 			518732757,
 			859394457
 		],
 		20110726: [
-			1105556235,
+			0x41e5730b,
 			295463953,
-			1398166090
+			0x5356524a
 		],
 		20110802: [
-			1618741409,
-			1706165544,
+			0x607c08a1,
+			0x65b20528,
 			906326505
 		],
 		20110809: [
-			1948931482,
+			0x742a559a,
 			75448925,
-			1552690336
+			0x5c8c2ca0
 		],
 		20110816: [
 			87907565,
-			1038970349,
-			1844276717
+			0x3ded6ded,
+			0x6ded6ded
 		],
 		20110817: [
 			87907565,
-			1038970349,
-			1844276717
+			0x3ded6ded,
+			0x6ded6ded
 		],
 		20110823: [
 			902370305,
@@ -208197,261 +208226,261 @@ var init_PacketCrypt = __esmMin((() => {
 		],
 		20110831: [
 			987135696,
-			1148206185,
-			1871144969
+			0x44703c69,
+			0x6f876809
 		],
 		20110906: [
 			889267436,
 			966870421,
-			233136421
+			0xde56125
 		],
 		20110914: [
 			889267436,
 			966870421,
-			233136421
+			0xde56125
 		],
 		20110920: [
-			2043222546,
+			0x79c91a12,
 			541396160,
-			1481321016
+			0x584b2a38
 		],
 		20110928: [
 			643200274,
-			1258762975,
-			1473406662
+			0x4b0732df,
+			0x57d266c6
 		],
 		20110929: [
 			643200274,
-			1258762975,
-			1473406662
+			0x4b0732df,
+			0x57d266c6
 		],
 		20111004: [
 			689858402,
-			2009938202,
-			1621896982
+			0x77cd391a,
+			0x60ac2f16
 		],
 		20111005: [
 			689858402,
-			2009938202,
-			1621896982
+			0x77cd391a,
+			0x60ac2f16
 		],
 		20111010: [
-			2134650153,
-			1504714214,
+			0x7f3c2d29,
+			0x59b01de6,
 			498812106
 		],
 		20111012: [
-			2134650153,
-			1504714214,
+			0x7f3c2d29,
+			0x59b01de6,
 			498812106
 		],
 		20111017: [
 			897406428,
-			1519220127,
+			0x5a8d759f,
 			610021621
 		],
 		20111019: [
 			897406428,
-			1519220127,
+			0x5a8d759f,
 			610021621
 		],
 		20111021: [
 			897406428,
-			1519220127,
+			0x5a8d759f,
 			610021621
 		],
 		20111025: [
-			1353587299,
-			1021671861,
+			0x50ae1a63,
+			0x3ce579b5,
 			700515334
 		],
 		20111101: [
-			1394881181,
-			1565810002,
-			101937769
+			0x5324329d,
+			0x5d545d52,
+			0x6137269
 		],
 		20111102: [
-			1394881181,
-			1565810002,
-			101937769
+			0x5324329d,
+			0x5d545d52,
+			0x6137269
 		],
 		20111108: [
-			191114202,
-			1858805020,
-			1640449355
+			0xb642bda,
+			0x6ecb1d1c,
+			0x61c7454b
 		],
 		20111109: [
-			191114202,
-			1858805020,
-			1640449355
+			0xb642bda,
+			0x6ecb1d1c,
+			0x61c7454b
 		],
 		20111114: [
-			1100811696,
-			1955687412,
+			0x419d0db0,
+			0x74916bf4,
 			41120180
 		],
 		20111116: [
-			1100811696,
-			1955687412,
+			0x419d0db0,
+			0x74916bf4,
 			41120180
 		],
 		20111122: [
 			995430151,
 			526806140,
-			1613778677
+			0x60304ef5
 		],
 		20111123: [
 			995430151,
 			526806140,
-			1613778677
+			0x60304ef5
 		],
 		20111207: [
 			711002246,
-			1040782942,
-			1472272520
+			0x3e09165e,
+			0x57c11888
 		],
 		20111213: [
-			1364275307,
-			2061707398,
-			1392903720
+			0x5151306b,
+			0x7ae32886,
+			0x53060628
 		],
 		20111214: [
-			1364275307,
-			2061707398,
-			1392903720
+			0x5151306b,
+			0x7ae32886,
+			0x53060628
 		],
 		20111220: [
 			97859697,
-			2097162164,
+			0x7d0027b4,
 			697783091
 		],
 		20111227: [
-			267943571,
-			1828681824,
+			0xff87e93,
+			0x6cff7860,
 			977083884
 		],
 		20111228: [
-			267943571,
-			1828681824,
+			0xff87e93,
+			0x6cff7860,
 			977083884
 		],
 		20120103: [
 			639644833,
-			1732592293,
-			1940196261
+			0x674542a5,
+			0x73a50ba5
 		],
 		20120104: [
 			639644833,
-			1732592293,
-			1940196261
+			0x674542a5,
+			0x73a50ba5
 		],
 		20120110: [
 			725691132,
-			1341736071,
-			1728394141
+			0x4ff94487,
+			0x6705339d
 		],
 		20120111: [
 			725691132,
-			1341736071,
-			1728394141
+			0x4ff94487,
+			0x6705339d
 		],
 		20120117: [
 			618867758,
-			1222449061,
-			1694005018
+			0x48dd17a5,
+			0x64f8771a
 		],
 		20120118: [
 			618867758,
-			1222449061,
-			1694005018
+			0x48dd17a5,
+			0x64f8771a
 		],
 		20120120: [
-			1346586064,
-			1027767067,
-			2035035596
+			0x504345d0,
+			0x3d427b1b,
+			0x794c2dcc
 		],
 		20120131: [
 			754715249,
 			732503437,
-			142490080
+			0x87e39e0
 		],
 		20120201: [
 			754715249,
 			732503437,
-			142490080
+			0x87e39e0
 		],
 		20120202: [
 			754715249,
 			732503437,
-			142490080
+			0x87e39e0
 		],
 		20120207: [
 			490159965,
-			1523408973,
+			0x5acd604d,
 			474840141
 		],
 		20120208: [
 			490159965,
-			1523408973,
+			0x5acd604d,
 			474840141
 		],
 		20120209: [
 			490159965,
-			1523408973,
+			0x5acd604d,
 			474840141
 		],
 		20120214: [
-			2049269498,
+			0x7a255efa,
 			815231606,
 			759825480
 		],
 		20120215: [
-			2049269498,
+			0x7a255efa,
 			815231606,
 			759825480
 		],
 		20120221: [
 			480580367,
-			1139614730,
-			2146057184
+			0x43ed240a,
+			0x7fea3be0
 		],
 		20120222: [
 			480580367,
-			1139614730,
-			2146057184
+			0x43ed240a,
+			0x7fea3be0
 		],
 		20120228: [
-			1376472164,
+			0x520b4c64,
 			671105149,
-			1197806680
+			0x47651458
 		],
 		20120229: [
-			1376472164,
+			0x520b4c64,
 			671105149,
-			1197806680
+			0x47651458
 		],
 		20120307: [
 			942304751,
-			1555984898,
-			1643406903
+			0x5cbe7202,
+			0x61f46637
 		],
 		20120314: [
-			1755060009,
+			0x689c1729,
 			293676601,
-			1626876263
+			0x60f82967
 		],
 		20120320: [
 			569993279,
-			1896635557,
+			0x710c5ca5,
 			534319337
 		],
 		20120321: [
 			569993279,
-			1896635557,
+			0x710c5ca5,
 			534319337
 		],
 		20120328: [
-			1975014715,
+			0x75b8553b,
 			938609426,
 			945564480
 		],
@@ -208462,8 +208491,8 @@ var init_PacketCrypt = __esmMin((() => {
 		],
 		20120410: [
 			22549337,
-			1160605690,
-			1794862638
+			0x452d6ffa,
+			0x6afb6e2e
 		],
 		20120417: [
 			22285896,
@@ -208476,8 +208505,8 @@ var init_PacketCrypt = __esmMin((() => {
 			824473892
 		],
 		20120424: [
-			1092427195,
-			1287276616,
+			0x411d1dbb,
+			0x4cba4848,
 			440610756
 		],
 		20120502: [
@@ -208493,52 +208522,52 @@ var init_PacketCrypt = __esmMin((() => {
 		20120508: [
 			382677761,
 			524757915,
-			189414610
+			0xb4a3cd2
 		],
 		20120509: [
 			382677761,
 			524757915,
-			189414610
+			0xb4a3cd2
 		],
 		20120515: [
-			1248943865,
-			2031107663,
-			1079775800
+			0x4a715ef9,
+			0x79103e4f,
+			0x405c1238
 		],
 		20120522: [
-			1894468811,
+			0x70eb4ccb,
 			75985212,
 			965561096
 		],
 		20120523: [
-			1894468811,
+			0x70eb4ccb,
 			75985212,
 			965561096
 		],
 		20120525: [
-			1894468811,
+			0x70eb4ccb,
 			75985212,
 			965561096
 		],
 		20120529: [
-			1396792798,
+			0x53415dde,
 			882195990,
 			660749810
 		],
 		20120601: [
-			1758081152,
+			0x68ca3080,
 			834096093,
-			1347553521
+			0x505208f1
 		],
 		20120604: [
-			1758081152,
+			0x68ca3080,
 			834096093,
-			1347553521
+			0x505208f1
 		],
 		20120605: [
-			1758081152,
+			0x68ca3080,
 			834096093,
-			1347553521
+			0x505208f1
 		],
 		20120612: [
 			853826916,
@@ -208553,181 +208582,181 @@ var init_PacketCrypt = __esmMin((() => {
 		20120626: [
 			36142694,
 			72819697,
-			1896298796
+			0x7107392c
 		],
 		20120627: [
 			36142694,
 			72819697,
-			1896298796
+			0x7107392c
 		],
 		20120702: [
 			628308785,
-			1397255421,
+			0x53486cfd,
 			965102013
 		],
 		20120710: [
-			244022011,
-			1764767277,
-			1121139287
+			0xe8b7afb,
+			0x6930362d,
+			0x42d33a57
 		],
 		20120712: [
-			244022011,
-			1764767277,
-			1121139287
+			0xe8b7afb,
+			0x6930362d,
+			0x42d33a57
 		],
 		20120716: [
-			1980047877,
+			0x76052205,
 			570761733,
 			570761733
 		],
 		20120724: [
-			2017287110,
+			0x783d5bc6,
 			984359286,
-			1717661442
+			0x66616f02
 		],
 		20120801: [
-			1912301416,
-			1480791659,
-			1823753670
+			0x71fb6768,
+			0x5843166b,
+			0x6cb445c6
 		],
 		20120808: [
-			1565550779,
+			0x5d5068bb,
 			913514597,
-			1204777831
+			0x47cf7367
 		],
 		20120814: [
 			540942781,
 			74734075,
-			1454332567
+			0x56af5a97
 		],
 		20120822: [
-			111750779,
-			1026707241,
-			1607872516
+			0x6a92e7b,
+			0x3d324f29,
+			0x5fd63004
 		],
 		20120830: [
-			183580221,
-			1253260859,
-			1212292542
+			0xaf1363d,
+			0x4ab33e3b,
+			0x48421dbe
 		],
 		20120905: [
 			83168640,
-			154098765,
+			0x92f5c4d,
 			700399055
 		],
 		20120911: [
 			524095813,
 			47922226,
-			1273187401
+			0x4be34c49
 		],
 		20120919: [
-			1927286564,
-			1319120256,
-			2088776832
+			0x72e00f24,
+			0x4ea02d80,
+			0x7c803480
 		],
 		20120925: [
-			1134980642,
+			0x43a66e22,
 			918692511,
-			135737038
+			0x8172ece
 		],
 		20120926: [
-			1134980642,
+			0x43a66e22,
 			918692511,
-			135737038
+			0x8172ece
 		],
 		20121010: [
 			379007970,
-			1279672540,
+			0x4c4640dc,
 			828597553
 		],
 		20121011: [
 			379007970,
-			1279672540,
+			0x4c4640dc,
 			828597553
 		],
 		20121017: [
 			873204785,
 			857759400,
-			1435913215
+			0x55964bff
 		],
 		20121024: [
-			1634087772,
-			1161376899,
-			2128368760
+			0x6166335c,
+			0x45393483,
+			0x7edc5478
 		],
 		20121031: [
-			1726708443,
+			0x66eb7adb,
 			606627003,
 			894061790
 		],
 		20121107: [
-			1234598034,
-			1208111734,
+			0x49967892,
+			0x48025276,
 			504966307
 		],
 		20121114: [
 			879973468,
 			654722140,
-			2036626966
+			0x79647616
 		],
 		20121121: [
-			1857374987,
-			1059744741,
-			187197158
+			0x6eb54b0b,
+			0x3f2a6be5,
+			0xb2866e6
 		],
 		20121128: [
 			342707550,
-			1547507227,
-			1972523192
+			0x5c3d161b,
+			0x759250b8
 		],
 		20121205: [
 			562848950,
-			1325275054,
+			0x4efe17ae,
 			669671028
 		],
 		20121212: [
-			2139105008,
+			0x7f8026f0,
 			854469195,
-			1937009678
+			0x73746c0e
 		],
 		20121218: [
-			1783910562,
-			1126320522,
+			0x6a5450a2,
+			0x4322498a,
 			744846587
 		],
 		20121227: [
-			1903636504,
+			0x71773018,
 			916541163,
 			684546592
 		],
 		20130103: [
 			505042330,
 			429554074,
-			2040166810
+			0x799a799a
 		],
 		20130107: [
 			505042330,
 			429554074,
-			2040166810
+			0x799a799a
 		],
 		20130109: [
-			1681208847,
-			170407544,
-			1688226503
+			0x6435360f,
+			0xa283678,
+			0x64a04ac7
 		],
 		20130115: [
 			658253261,
-			111823023,
-			1168120788
+			0x6aa48af,
+			0x45a01bd4
 		],
 		20130116: [
 			658253261,
-			111823023,
-			1168120788
+			0x6aa48af,
+			0x45a01bd4
 		],
 		20130121: [
-			1574466736,
-			2107122495,
+			0x5dd874b0,
+			0x7d98233f,
 			687822182
 		],
 		20130130: [
@@ -208737,316 +208766,316 @@ var init_PacketCrypt = __esmMin((() => {
 		],
 		20130206: [
 			495927847,
-			1733825194,
+			0x675812aa,
 			689121577
 		],
 		20130215: [
-			1778064440,
-			2100848736,
-			1652577041
+			0x69fb1c38,
+			0x7d386860,
+			0x62805311
 		],
 		20130220: [
-			223695446,
+			0xd555256,
 			683829026,
-			1914833442
+			0x72220a22
 		],
 		20130227: [
-			1157130306,
-			1131965050,
-			1902462248
+			0x44f86842,
+			0x43786a7a,
+			0x71654528
 		],
 		20130306: [
-			2116502310,
-			2098736626,
-			1338146298
+			0x7e274326,
+			0x7d182df2,
+			0x4fc27dfa
 		],
 		20130313: [
-			1442849219,
-			1784484111,
-			1388134565
+			0x560021c3,
+			0x6a5d110f,
+			0x52bd40a5
 		],
 		20130320: [
-			1057573961,
-			1442343966,
-			1487549850
+			0x3f094c49,
+			0x55f86c1e,
+			0x58aa359a
 		],
 		20130327: [
 			290134944,
 			743377634,
-			1604393023
+			0x5fa1183f
 		],
 		20130403: [
-			1112163246,
-			1251827390,
-			1261770921
+			0x424a43ae,
+			0x4a9d5ebe,
+			0x4b3518a9
 		],
 		20130410: [
 			987048650,
 			827136749,
-			141443422
+			0x86e415e
 		],
 		20130417: [
-			2142321539,
-			1845507913,
-			127937428
+			0x7fb13b83,
+			0x6e003749,
+			0x7a02b94
 		],
 		20130424: [
-			2046196214,
-			2046196214,
-			2046196214
+			0x79f679f6,
+			0x79f679f6,
+			0x79f679f6
 		],
 		20130502: [
-			1659319225,
-			1646281345,
-			2130988490
+			0x62e733b9,
+			0x62204281,
+			0x7f044dca
 		],
 		20130508: [
 			625090121,
 			391250106,
-			1812681273
+			0x6c0b5239
 		],
 		20130514: [
-			1970883128,
-			1487498177,
+			0x75794a38,
+			0x58a96bc1,
 			695103416
 		],
 		20130515: [
-			1970883128,
-			1487498177,
+			0x75794a38,
+			0x58a96bc1,
 			695103416
 		],
 		20130522: [
-			1766327563,
-			105979293,
-			1918717425
+			0x6948050b,
+			0x6511d9d,
+			0x725d4df1
 		],
 		20130529: [
 			37383303,
 			348069662,
-			1556548809
+			0x5cc70cc9
 		],
 		20130605: [
-			1684932825,
-			1595226805,
-			1639254453
+			0x646e08d9,
+			0x5f153ab5,
+			0x61b509b5
 		],
 		20130612: [
-			1830186854,
-			1006637007,
+			0x6d166f66,
+			0x3c000fcf,
 			693833675
 		],
 		20130618: [
-			1128338910,
+			0x434115de,
 			882970601,
-			1737573006
+			0x6791428e
 		],
 		20130626: [
 			955536367,
-			1778651096,
-			1706911336
+			0x6a040fd8,
+			0x65bd6668
 		],
 		20130703: [
-			1341722147,
-			252982002,
-			1291460314
+			0x4ff90e23,
+			0xf1432f2,
+			0x4cfa1eda
 		],
 		20130710: [
-			1251754551,
-			1288650639,
-			1167029647
+			0x4a9c4237,
+			0x4ccf3f8f,
+			0x458f758f
 		],
 		20130717: [
-			1592087052,
-			1604190415,
+			0x5ee5520c,
+			0x5f9e00cf,
 			736972689
 		],
 		20130724: [
-			1009007605,
-			1120685615,
+			0x3c243bf5,
+			0x42cc4e2f,
 			34631366
 		],
 		20130731: [
 			513610150,
 			564277944,
-			1788740279
+			0x6a9e02b7
 		],
 		20130807: [
-			2116296160,
-			1585468800,
-			1031830912
+			0x7e241de0,
+			0x5e805580,
+			0x3d807d80
 		],
 		20130814: [
 			597832008,
-			205603342,
-			1400396503
+			0xc41420e,
+			0x53785ad7
 		],
 		20130821: [
-			1365720888,
+			0x51673f38,
 			23475474,
-			1560218429
+			0x5cff0b3d
 		],
 		20130828: [
 			49248922,
-			1216480303,
-			1987667576
+			0x4882042f,
+			0x76796678
 		],
 		20130904: [
-			1101996229,
-			160922014,
-			1256719264
+			0x41af20c5,
+			0x997799e,
+			0x4ae803a0
 		],
 		20130911: [
 			590036807,
-			181424479,
+			0xad0515f,
 			480450600
 		],
 		20130917: [
-			1553032389,
+			0x5c9164c5,
 			850800515,
-			1384531272
+			0x52864548
 		],
 		20130925: [
-			1268524954,
-			209209796,
-			1923577414
+			0x4b9c279a,
+			0xc7849c4,
+			0x72a77646
 		],
 		20131002: [
-			1671718647,
-			1666409203,
-			1106471411
+			0x63a466f7,
+			0x635362f3,
+			0x41f369f3
 		],
 		20131008: [
-			1687308973,
-			147457093,
+			0x64924aad,
+			0x8ca0445,
 			482096862
 		],
 		20131016: [
 			867007123,
-			1913420873,
+			0x720c7c49,
 			314843226
 		],
 		20131023: [
 			49242467,
 			729237524,
-			1491873846
+			0x58ec3036
 		],
 		20131030: [
-			1248476927,
-			2116899383,
+			0x4a6a3eff,
+			0x7e2d5237,
 			30015902
 		],
 		20131106: [
 			339628687,
-			1554012313,
-			1152932643
+			0x5ca05899,
+			0x44b85b23
 		],
 		20131107: [
 			339628687,
-			1554012313,
-			1152932643
+			0x5ca05899,
+			0x44b85b23
 		],
 		20131108: [
 			339628687,
-			1554012313,
-			1152932643
+			0x5ca05899,
+			0x44b85b23
 		],
 		20131113: [
-			1156191437,
-			1227955336,
-			1086876721
+			0x44ea14cd,
+			0x49311c88,
+			0x40c86c31
 		],
 		20131120: [
-			1411273074,
+			0x541e5172,
 			454897824,
 			682261733
 		],
 		20131127: [
 			558000712,
-			1548770666,
+			0x5c505d6a,
 			74253997
 		],
 		20131204: [
-			2032623794,
-			1525961607,
+			0x792760b2,
+			0x5af45387,
 			907433475
 		],
 		20131211: [
-			1437612366,
-			1295261682,
-			1622941123
+			0x55b0394e,
+			0x4d341ff2,
+			0x60bc1dc3
 		],
 		20131218: [
-			1784242945,
-			1988521230,
+			0x6a596301,
+			0x76866d0e,
 			841566789
 		],
 		20131223: [
-			1662800156,
+			0x631c511c,
 			287052060,
 			287052060
 		],
 		20131230: [
-			1629188247,
+			0x611b7097,
 			33118113,
-			1988759499
+			0x768a0fcb
 		],
 		20140108: [
-			1243490034,
+			0x4a1e26f2,
 			589201150,
-			1644042750
+			0x61fe19fe
 		],
 		20140115: [
-			1663189813,
-			255467303,
-			1830910756
+			0x63224335,
+			0xf3a1f27,
+			0x6d217b24
 		],
 		20140122: [
-			1629689723,
+			0x6123177b,
 			95693977,
-			1903175060
+			0x71702594
 		],
 		20140129: [
 			777131580,
-			1616793995,
-			1014653643
+			0x605e518b,
+			0x3c7a62cb
 		],
 		20140205: [
-			1675394012,
-			2078047196,
-			2078047196
+			0x63dc7bdc,
+			0x7bdc7bdc,
+			0x7bdc7bdc
 		],
 		20140212: [
-			1183019124,
-			1697197705,
-			1998815132
+			0x46837074,
+			0x65292e89,
+			0x77237f9c
 		],
 		20140219: [
-			1312576295,
+			0x4e3c5327,
 			980112489,
 			753101549
 		],
 		20140226: [
 			920064086,
-			1376923486,
-			1878486681
+			0x52122f5e,
+			0x6ff76e99
 		],
 		20140305: [
 			291988466,
-			1091665324,
-			2144418885
+			0x41117dac,
+			0x7fd13c45
 		],
 		20140312: [
-			1217470030,
-			1489710771,
+			0x48911e4e,
+			0x58cb2eb3,
 			86189593
 		],
 		20140319: [
-			1034175363,
+			0x3da44383,
 			448468575,
-			1533560505
+			0x5b6846b9
 		],
 		20140326: [
-			1759980278,
+			0x68e72af6,
 			668683325,
 			881796727
 		],
@@ -209056,32 +209085,32 @@ var init_PacketCrypt = __esmMin((() => {
 			286931511
 		],
 		20140409: [
-			2137798927,
+			0x7f6c390f,
 			329000268,
-			2133160076
+			0x7f25708c
 		],
 		20140416: [
 			75563649,
-			1115767425,
-			1115767425
+			0x42814281,
+			0x42814281
 		],
 		20140423: [
-			2114808662,
-			1952922835,
+			0x7e0d6b56,
+			0x74673cd3,
 			783960384
 		],
 		20140430: [
-			1073825240,
-			1071972693,
+			0x400145d8,
+			0x3fe50155,
 			291655536
 		],
 		20140508: [
-			142497772,
+			0x87e57ec,
 			623005514,
 			38736582
 		],
 		20140514: [
-			1273259824,
+			0x4be46730,
 			75048672,
 			930560955
 		],
@@ -209091,44 +209120,44 @@ var init_PacketCrypt = __esmMin((() => {
 			755266504
 		],
 		20140528: [
-			1469335019,
+			0x579445eb,
 			645089400,
-			2089162280
+			0x7c861628
 		],
 		20140605: [
-			1522287139,
+			0x5abc4223,
 			81602102,
-			223891680
+			0xd5850e0
 		],
 		20140611: [
-			1338520697,
+			0x4fc83479,
 			984632607,
-			1199259664
+			0x477b4010
 		],
 		20140612: [
-			1338520697,
+			0x4fc83479,
 			984632607,
-			1199259664
+			0x477b4010
 		],
 		20140613: [
-			1338520697,
+			0x4fc83479,
 			984632607,
-			1199259664
+			0x477b4010
 		],
 		20140618: [
 			766838715,
 			297407207,
-			2135193440
+			0x7f447760
 		],
 		20140625: [
-			160985157,
-			1682640977,
+			0x9987045,
+			0x644b1051,
 			436804792
 		],
 		20140702: [
-			1548055796,
-			1564763014,
-			1220355273
+			0x5c4574f4,
+			0x5d446386,
+			0x48bd24c9
 		],
 		20140709: [
 			746221202,
@@ -209136,78 +209165,78 @@ var init_PacketCrypt = __esmMin((() => {
 			697397186
 		],
 		20140716: [
-			246547464,
-			1835811474,
-			1332628723
+			0xeb20408,
+			0x6d6c4292,
+			0x4f6e4cf3
 		],
 		20140723: [
-			1117918995,
-			1372483245,
+			0x42a21713,
+			0x51ce6ead,
 			271547147
 		],
 		20140730: [
-			1674464851,
+			0x63ce4e53,
 			83454371,
-			1762219227
+			0x690954db
 		],
 		20140806: [
-			224094636,
-			1006640928,
-			203428896
+			0xd5b69ac,
+			0x3c001f20,
+			0xc201420
 		],
 		20140813: [
-			2060787210,
+			0x7ad51e0a,
 			684141638,
 			553780669
 		],
 		20140814: [
-			2060787210,
+			0x7ad51e0a,
 			684141638,
 			553780669
 		],
 		20140820: [
 			927929808,
-			1690861036,
-			1708010049
+			0x64c87dec,
+			0x65ce2a41
 		],
 		20140827: [
-			1400982690,
+			0x53814ca2,
 			668866878,
-			1346267198
+			0x503e683e
 		],
 		20140903: [
 			792227636,
-			261313381,
-			1990473864
+			0xf935365,
+			0x76a43888
 		],
 		20140917: [
 			402725098,
-			1140929743,
+			0x440134cf,
 			983111581
 		],
 		20140924: [
-			1867653848,
-			1497069964,
-			1287480670
+			0x6f5222d8,
+			0x593b798c,
+			0x4cbd655e
 		],
 		20141001: [
-			1837640721,
-			2113493474,
-			1329553640
+			0x6d882c11,
+			0x7df959e2,
+			0x4f3f60e8
 		],
 		20141008: [
-			1967351219,
+			0x754365b3,
 			917710515,
 			649275059
 		],
 		20141015: [
 			771704444,
-			1145780206,
+			0x444b37ee,
 			739992399
 		],
 		20141016: [
 			771704444,
-			1145780206,
+			0x444b37ee,
 			739992399
 		],
 		20141022: [
@@ -209218,62 +209247,62 @@ var init_PacketCrypt = __esmMin((() => {
 		20141029: [
 			452810781,
 			773672477,
-			1310543389
+			0x4e1d4e1d
 		],
 		20141105: [
-			2133919769,
-			1609847809,
+			0x7f310819,
+			0x5ff45401,
 			758136281
 		],
 		20141112: [
-			1124863015,
-			108090319,
-			1582578089
+			0x430c0c27,
+			0x67153cf,
+			0x5e5439a9
 		],
 		20141119: [
-			2055110366,
+			0x7a7e7ede,
 			619381475,
-			1902130695
+			0x71603607
 		],
 		20141126: [
 			31542338,
-			1456943172,
-			1261598943
+			0x56d73044,
+			0x4b3278df
 		],
 		20141203: [
-			1724601060,
+			0x66cb52e4,
 			515391635,
 			861290008
 		],
 		20141210: [
-			185277907,
+			0xb0b1dd3,
 			653203351,
-			1329608459
+			0x4f40370b
 		],
 		20141217: [
 			28002188,
-			266230002,
+			0xfde58f2,
 			497840899
 		],
 		20141223: [
 			780744422,
 			877018182,
-			1741502597
+			0x67cd3885
 		],
 		20141224: [
 			780744422,
 			877018182,
-			1741502597
+			0x67cd3885
 		],
 		20141231: [
 			357315710,
-			1420977426,
-			1376938514
+			0x54b26512,
+			0x52126a12
 		],
 		20150107: [
-			1816742420,
-			1306223655,
-			1047362405
+			0x6c494a14,
+			0x4ddb6427,
+			0x3e6d7b65
 		],
 		20150114: [
 			566845698,
@@ -209281,123 +209310,123 @@ var init_PacketCrypt = __esmMin((() => {
 			448745123
 		],
 		20150121: [
-			194849525,
-			1703555910,
+			0xb9d2af5,
+			0x658a3346,
 			933115476
 		],
 		20150128: [
-			2009738581,
+			0x77ca2d55,
 			683018480,
-			1974761815
+			0x75b47957
 		],
 		20150129: [
-			2009738581,
+			0x77ca2d55,
 			683018480,
-			1974761815
+			0x75b47957
 		],
 		20150130: [
-			2009738581,
+			0x77ca2d55,
 			683018480,
-			1974761815
+			0x75b47957
 		],
 		20150204: [
 			323299803,
-			1531931887,
+			0x5b4f6cef,
 			703533551
 		],
 		20150211: [
 			865147429,
 			510215677,
-			1938121274
+			0x7385623a
 		],
 		20150217: [
-			1931178779,
-			1931178779,
-			1931178779
+			0x731b731b,
+			0x731b731b,
+			0x731b731b
 		],
 		20150225: [
-			1476217723,
+			0x57fd4b7b,
 			432805627,
-			220552562
+			0xd255d72
 		],
 		20150226: [
-			1476217723,
+			0x57fd4b7b,
 			432805627,
-			220552562
+			0xd255d72
 		],
 		20150304: [
 			442858268,
-			2115503847,
-			1429826140
+			0x7e1806e7,
+			0x55396a5c
 		],
 		20150311: [
-			1220828567,
-			114166192,
-			1479959599
+			0x48c45d97,
+			0x6ce09b0,
+			0x5836642f
 		],
 		20150318: [
 			456603879,
-			181674895,
-			2099587615
+			0xad4238f,
+			0x7d252a1f
 		],
 		20150325: [
-			1760963468,
+			0x68f62b8c,
 			863777896,
 			956041927
 		],
 		20150401: [
 			545208840,
-			1474696716,
+			0x57e6160c,
 			44434306
 		],
 		20150408: [
 			964766877,
 			601510254,
-			1503870418
+			0x59a33dd2
 		],
 		20150415: [
-			2126794602,
-			2112188729,
-			1624921142
+			0x7ec44f6a,
+			0x7de57139,
+			0x60da5436
 		],
 		20150422: [
 			282209506,
-			1776450018,
-			2044885474
+			0x69e279e2,
+			0x79e279e2
 		],
 		20150429: [
 			737548913,
-			1448959455,
-			263782425
+			0x565d5ddf,
+			0xfb90019
 		],
 		20150507: [
-			1437942643,
-			1486256161,
-			1744050226
+			0x55b54373,
+			0x58967821,
+			0x67f41832
 		],
 		20150513: [
-			1657302281,
-			1972653847,
+			0x62c86d09,
+			0x75944f17,
 			288101181
 		],
 		20150520: [
 			390267448,
-			1155422303,
-			1453590038
+			0x44de585f,
+			0x56a40616
 		],
 		20150527: [
 			900627374,
-			1001274286,
-			1001274286
+			0x3bae3bae,
+			0x3bae3bae
 		],
 		20150603: [
 			501032029,
 			815023840,
-			1491418911
+			0x58e53f1f
 		],
 		20150610: [
 			801375955,
-			2067673845,
+			0x7b3e32f5,
 			45615943
 		],
 		20150617: [
@@ -209411,39 +209440,39 @@ var init_PacketCrypt = __esmMin((() => {
 			43677710
 		],
 		20150624: [
-			1141575204,
+			0x440b0e24,
 			468351564,
 			744777604
 		],
 		20150701: [
-			1305829275,
-			1892055811,
-			2026245558
+			0x4dd55f9b,
+			0x70c67b03,
+			0x78c60db6
 		],
 		20150702: [
-			1305829275,
-			1892055811,
-			2026245558
+			0x4dd55f9b,
+			0x70c67b03,
+			0x78c60db6
 		],
 		20150708: [
-			1159487001,
-			1449227531,
+			0x451c5e19,
+			0x5661750b,
 			793134252
 		],
 		20150715: [
 			528503939,
-			1735677317,
-			2144213148
+			0x67745585,
+			0x7fce189c
 		],
 		20150722: [
-			1106924500,
+			0x41fa53d4,
 			753943778,
-			1715093277
+			0x663a3f1d
 		],
 		20150729: [
-			149831849,
+			0x8ee40a9,
 			544161151,
-			182678329
+			0xae37339
 		],
 		20150805: [
 			473900095,
@@ -209451,29 +209480,29 @@ var init_PacketCrypt = __esmMin((() => {
 			608117823
 		],
 		20150812: [
-			191849640,
-			1540114412,
-			15468780
+			0xb6f64a8,
+			0x5bcc47ec,
+			0xec08ec
 		],
 		20150819: [
 			438567136,
-			1936610950,
+			0x736e5686,
 			284366293
 		],
 		20150826: [
-			2005417046,
+			0x77883c56,
 			405353887,
-			233190838
+			0xde635b6
 		],
 		20150902: [
-			1322981569,
-			1804817850,
+			0x4edb18c1,
+			0x6b9355ba,
 			950690361
 		],
 		20150909: [
 			430648304,
 			74793625,
-			1215760182
+			0x48770736
 		],
 		20150916: [
 			402143769,
@@ -209481,134 +209510,134 @@ var init_PacketCrypt = __esmMin((() => {
 			482689513
 		],
 		20150923: [
-			1985430201,
+			0x765742b9,
 			584457263,
-			2108247986
+			0x7da94fb2
 		],
 		20151001: [
-			1560233313,
+			0x5cff4561,
 			844188369,
-			114370257
+			0x6d126d1
 		],
 		20151007: [
-			1013204904,
+			0x3c6447a8,
 			52523223,
-			1687177068
+			0x6490476c
 		],
 		20151014: [
-			1076308136,
-			1561211039,
+			0x402728a8,
+			0x5d0e309f,
 			603986173
 		],
 		20151021: [
 			51449933,
-			1187194582,
-			15214368
+			0x46c326d6,
+			0xe82720
 		],
 		20151022: [
 			51449933,
-			1187194582,
-			15214368
+			0x46c326d6,
+			0xe82720
 		],
 		20151028: [
-			1169769913,
-			1169769913,
-			1169769913
+			0x45b945b9,
+			0x45b945b9,
+			0x45b945b9
 		],
 		20151029: [
-			1169769913,
-			1169769913,
-			1169769913
+			0x45b945b9,
+			0x45b945b9,
+			0x45b945b9
 		],
 		20151104: [
-			1276590122,
-			2127656137,
+			0x4c17382a,
+			0x7ed174c9,
 			697704015
 		],
 		20151111: [
-			1175026807,
-			1595488369,
+			0x46097c77,
+			0x5f193871,
 			689179169
 		],
 		20151118: [
-			1934373441,
-			1854172980,
-			1931216598
+			0x734c3241,
+			0x6e846f34,
+			0x731c06d6
 		],
 		20151125: [
 			594822848,
-			1593521210,
-			249497285
+			0x5efb343a,
+			0xedf06c5
 		],
 		20151202: [
-			1323193054,
-			1390301918,
-			1390301918
+			0x4ede52de,
+			0x52de52de,
+			0x52de52de
 		],
 		20151209: [
-			1697405080,
-			2050301875,
-			1743399046
+			0x652c5898,
+			0x7a351fb3,
+			0x67ea2886
 		],
 		20151216: [
 			635266109,
-			1638676958,
-			2007507053
+			0x61ac39de,
+			0x77a8206d
 		],
 		20151223: [
 			880634064,
 			745558816,
-			2068453789
+			0x7b4a199d
 		],
 		20151230: [
-			1422201409,
+			0x54c51241,
 			864564377,
-			1020933616
+			0x3cda35f0
 		],
 		20160106: [
-			1079116389,
+			0x40520265,
 			872294140,
-			1899374927
+			0x7136294f
 		],
 		20160113: [
 			402676811,
 			430525042,
-			1945532652
+			0x73f678ec
 		],
 		20160120: [
-			1363759433,
-			1363759433,
-			1363759433
+			0x51495149,
+			0x51495149,
+			0x51495149
 		],
 		20160127: [
-			1797157190,
-			1630291942,
+			0x6b1e7146,
+			0x612c47e6,
 			659445486
 		],
 		20160203: [
-			1041502639,
-			1819559063,
-			2096765918
+			0x3e1411af,
+			0x6c744497,
+			0x7cfa1bde
 		],
 		20160211: [
-			1631065066,
+			0x613813ea,
 			86318507,
 			533945907
 		],
 		20160217: [
 			629758606,
-			155327513,
-			1983524218
+			0x9421c19,
+			0x763a2d7a
 		],
 		20160224: [
-			1887961498,
+			0x7088019a,
 			323428098,
-			1110796925
+			0x42356a7d
 		],
 		20160302: [
-			2068070841,
-			1539072943,
-			1171918449
+			0x7b4441b9,
+			0x5bbc63af,
+			0x45da0e71
 		],
 		20160309: [
 			559445280,
@@ -209616,139 +209645,139 @@ var init_PacketCrypt = __esmMin((() => {
 			460466981
 		],
 		20160316: [
-			1647722038,
-			1043742262,
-			1043742262
+			0x62363e36,
+			0x3e363e36,
+			0x3e363e36
 		],
 		20160318: [
-			1647722038,
-			1043742262,
-			1043742262
+			0x62363e36,
+			0x3e363e36,
+			0x3e363e36
 		],
 		20160323: [
-			1944279683,
-			1645490088,
+			0x73e35a83,
+			0x62142fa8,
 			314193597
 		],
 		20160330: [
 			33884480,
-			1414739711,
-			2122139906
+			0x545336ff,
+			0x7e7d4902
 		],
 		20160406: [
-			1451626986,
+			0x568611ea,
 			843414925,
 			721552503
 		],
 		20160414: [
 			834488218,
-			1086722968,
+			0x40c61398,
 			964434560
 		],
 		20160420: [
-			1741821498,
+			0x67d2163a,
 			812130651,
-			1211451213
+			0x4835474d
 		],
 		20160427: [
 			316422030,
-			1312718526,
-			180234942
+			0x4e3e7ebe,
+			0xabe2abe
 		],
 		20160504: [
-			165696588,
+			0x9e0544c,
 			36775197,
 			793647455
 		],
 		20160511: [
-			1013346274,
+			0x3c666fe2,
 			669535806,
-			1407261605
+			0x53e11ba5
 		],
 		20160518: [
-			1474002081,
+			0x57db7ca1,
 			535434793,
 			652026957
 		],
 		20160525: [
-			1214006710,
-			1205625234,
-			1991461430
+			0x485c45b6,
+			0x47dc6192,
+			0x76b34a36
 		],
 		20160526: [
-			1214006710,
-			1205625234,
-			1991461430
+			0x485c45b6,
+			0x47dc6192,
+			0x76b34a36
 		],
 		20160601: [
-			1034760900,
-			1508901310,
-			1945525846
+			0x3dad32c4,
+			0x59f001be,
+			0x73f65e56
 		],
 		20160608: [
 			299320841,
-			2009349770,
-			1143541587
+			0x77c43e8a,
+			0x44290f53
 		],
 		20160609: [
 			299320841,
-			2009349770,
-			1143541587
+			0x77c43e8a,
+			0x44290f53
 		],
 		20160615: [
-			103570470,
-			1827962498,
-			1305818240
+			0x62c5c26,
+			0x6cf47e82,
+			0x4dd53480
 		],
 		20160622: [
-			1113933995,
-			1544510932,
+			0x426548ab,
+			0x5c0f5dd4,
 			50472720
 		],
 		20160629: [
-			234036428,
-			1411913222,
-			1548511317
+			0xdf31ccc,
+			0x54281606,
+			0x5c4c6855
 		],
 		20160630: [
-			234036428,
-			1411913222,
-			1548511317
+			0xdf31ccc,
+			0x54281606,
+			0x5c4c6855
 		],
 		20160706: [
 			866608848,
-			1950287096,
-			262154092
+			0x743f04f8,
+			0xfa0276c
 		],
 		20160713: [
-			1901012117,
-			2111598386,
-			1071141693
+			0x714f2495,
+			0x7ddc6f32,
+			0x3fd8533d
 		],
 		20160720: [
-			1334450624,
+			0x4f8a19c0,
 			764282972,
 			935028694
 		],
 		20160727: [
-			1013535403,
+			0x3c6952ab,
 			652478335,
 			937582071
 		],
 		20160803: [
-			1744058562,
-			1361727159,
+			0x67f438c2,
+			0x512a4eb7,
 			758460802
 		],
 		20160810: [
 			790964358,
 			606221474,
-			1220300850
+			0x48bc5032
 		],
 		20160817: [
-			1734240512,
-			1066278166,
-			1490440421
+			0x675e6900,
+			0x3f8e1d16,
+			0x58d650e5
 		],
 		20160824: [
 			799616937,
@@ -209756,19 +209785,19 @@ var init_PacketCrypt = __esmMin((() => {
 			799616937
 		],
 		20160831: [
-			1447957424,
-			2137523529,
+			0x564e13b0,
+			0x7f680549,
 			942483259
 		],
 		20160907: [
 			853877629,
-			1472023997,
-			1572691389
+			0x57bd4dbd,
+			0x5dbd5dbd
 		],
 		20160913: [
-			2088334479,
+			0x7c79748f,
 			446708509,
-			1856784199
+			0x6eac4747
 		],
 		20160921: [
 			298653133,
@@ -209778,137 +209807,137 @@ var init_PacketCrypt = __esmMin((() => {
 		20160928: [
 			797730805,
 			584330296,
-			1464940404
+			0x57513774
 		],
 		20161005: [
-			1538138616,
+			0x5bae21f8,
 			35532796,
-			1005288497
+			0x3beb7c31
 		],
 		20161012: [
-			1579356658,
+			0x5e2311f2,
 			352125228,
-			1995138294
+			0x76eb64f6
 		],
 		20161019: [
 			881340177,
-			2089225840,
-			2120299789
+			0x7c870e70,
+			0x7e61350d
 		],
 		20161026: [
 			750283494,
-			2098357774,
+			0x7d12660e,
 			453004779
 		],
 		20161102: [
-			1987206167,
-			1929268929,
-			128523261
+			0x76725c17,
+			0x72fe4ec1,
+			0x7a91bfd
 		],
 		20161103: [
-			1987206167,
-			1929268929,
-			128523261
+			0x76725c17,
+			0x72fe4ec1,
+			0x7a91bfd
 		],
 		20161109: [
-			173176768,
+			0xa5277c0,
 			766604550,
-			244262618
+			0xe8f26da
 		],
 		20161116: [
-			2014075967,
+			0x780c5c3f,
 			367600242,
 			732393669
 		],
 		20161123: [
-			1728009631,
-			13849435,
+			0x66ff559f,
+			0xd3535b,
 			593643255
 		],
 		20161130: [
 			785908374,
-			226718579,
+			0xd837373,
 			539389850
 		],
 		20161207: [
-			1389520810,
-			1340350806,
+			0x52d267aa,
+			0x4fe42156,
 			311563582
 		],
 		20161214: [
-			1306403195,
-			126237408,
-			1532565078
+			0x4dde217b,
+			0x7863ae0,
+			0x5b591656
 		],
 		20161221: [
-			1774931798,
-			2033981022,
-			1731863380
+			0x69cb4f56,
+			0x793c165e,
+			0x673a2354
 		],
 		20161228: [
-			154560881,
+			0x9366971,
 			5665521,
-			1865880238
+			0x6f3712ae
 		],
 		20170104: [
-			1145138115,
-			1821186071,
-			120419797
+			0x44416bc3,
+			0x6c8d1817,
+			0x72d75d5
 		],
 		20170111: [
 			431372281,
-			245118858,
-			1097281926
+			0xe9c378a,
+			0x41673186
 		],
 		20170118: [
-			1164654315,
+			0x456b36eb,
 			367735984,
 			415510083
 		],
 		20170125: [
-			107873534,
+			0x66e04fe,
 			805577290,
 			83821656
 		],
 		20170201: [
 			537993870,
 			4534277,
-			1653505802
+			0x628e7f0a
 		],
 		20170208: [
-			1786138207,
-			101275405,
+			0x6a764e5f,
+			0x609570d,
 			682493946
 		],
 		20170215: [
-			1354765077,
-			1359030850,
-			1738413763
+			0x50c01315,
+			0x51012a42,
+			0x679e16c3
 		],
 		20170222: [
-			1512320815,
-			1817534855,
-			1941971659
+			0x5a242f2f,
+			0x6c556187,
+			0x73c022cb
 		],
 		20170228: [
-			1998409515,
+			0x771d4f2b,
 			552542028,
-			223425992
+			0xd5135c8
 		],
 		20170308: [
-			1697935529,
-			1798400625,
-			1550920817
+			0x653470a9,
+			0x6b316a71,
+			0x5c712c71
 		],
 		20170315: [
 			966395990,
-			1449405076,
-			2138510717
+			0x56642a94,
+			0x7f77157d
 		],
 		20170322: [
 			542119547,
 			24318515,
-			1077112883
+			0x40337033
 		],
 		20170329: [
 			414390912,
@@ -209918,11 +209947,11 @@ var init_PacketCrypt = __esmMin((() => {
 		20170405: [
 			534674860,
 			798972771,
-			1059087023
+			0x3f2062af
 		],
 		20170412: [
 			958542739,
-			1552185209,
+			0x5c847779,
 			270629253
 		],
 		20170419: [
@@ -209933,22 +209962,22 @@ var init_PacketCrypt = __esmMin((() => {
 		20170426: [
 			376849063,
 			502021414,
-			1829006668
+			0x6d046d4c
 		],
 		20170502: [
 			86131092,
-			1181565444,
+			0x466d4204,
 			837824224
 		],
 		20170517: [
 			751072410,
 			531191004,
-			1915185239
+			0x72276857
 		],
 		20170524: [
-			189662118,
+			0xb4e03a6,
 			731071100,
-			1480410231
+			0x583d4477
 		],
 		20170531: [
 			66738839,
@@ -209956,64 +209985,64 @@ var init_PacketCrypt = __esmMin((() => {
 			866064759
 		],
 		20170607: [
-			1347832525,
-			2043301397,
-			1079986324
+			0x50564acd,
+			0x79ca4e15,
+			0x405f4894
 		],
 		20170614: [
-			1590757960,
-			1719616257,
+			0x5ed10a48,
+			0x667f4301,
 			777877023
 		],
 		20170621: [
 			358561004,
 			764690345,
-			1032941803
+			0x3d9170eb
 		],
 		20170628: [
 			73997446,
-			1136791778,
+			0x43c210e2,
 			803370978
 		],
 		20170705: [
-			2125463726,
+			0x7eb000ae,
 			50011580,
-			1555116518
+			0x5cb131e6
 		],
 		20170712: [
 			742137900,
-			1059860268,
+			0x3f2c2f2c,
 			791424812
 		],
 		20170719: [
-			1179016328,
+			0x46465c88,
 			269578086,
 			537421561
 		],
 		20170726: [
 			271524827,
-			2121693009,
-			1002533615
+			0x7e767751,
+			0x3bc172ef
 		],
 		20170801: [
 			649407103,
-			1400332701,
-			1331169988
+			0x5377619d,
+			0x4f580ac4
 		],
 		20170809: [
-			1159812811,
-			1900291620,
+			0x452156cb,
+			0x71442624,
 			786853148
 		],
 		20170816: [
-			2022786675,
-			1066104372,
-			1438127292
+			0x78914673,
+			0x3f8b7634,
+			0x55b814bc
 		],
 		20170823: [
 			577204741,
 			960303106,
-			1490840500
+			0x58dc6bb4
 		],
 		20170830: [
 			491346219,
@@ -210021,53 +210050,53 @@ var init_PacketCrypt = __esmMin((() => {
 			509870339
 		],
 		20170906: [
-			2112845431,
+			0x7def7677,
 			891238118,
-			1378890885
+			0x52303485
 		],
 		20170913: [
-			2053396789,
+			0x7a645935,
 			497045602,
-			1517964355
+			0x5a7a4c43
 		],
 		20170920: [
-			1392659877,
+			0x53024da5,
 			82583853,
-			200834260
+			0xbf87cd4
 		],
 		20170927: [
 			358760704,
-			216090174,
-			241001780
+			0xce1463e,
+			0xe5d6534
 		],
 		20171002: [
 			367096172,
-			1316379491,
+			0x4e765b63,
 			897393520
 		],
 		20171011: [
-			1326586686,
+			0x4f121b3e,
 			308743703,
 			428436497
 		],
 		20171018: [
 			749342876,
 			361504450,
-			2053003507
+			0x7a5e58f3
 		],
 		20171025: [
 			375150172,
-			1448891996,
-			1448891996
+			0x565c565c,
+			0x565c565c
 		],
 		20171101: [
-			1884696959,
-			2129528201,
+			0x7056317f,
+			0x7eee0589,
 			40313715
 		],
 		20171108: [
 			57235077,
-			2141983438,
+			0x7fac12ce,
 			405764731
 		],
 		20171115: [
@@ -210077,38 +210106,38 @@ var init_PacketCrypt = __esmMin((() => {
 		],
 		20171122: [
 			52566798,
-			1940617823,
-			232263636
+			0x73ab7a5f,
+			0xdd80fd4
 		],
 		20171129: [
-			1478195111,
-			1660374394,
-			1326457203
+			0x581b77a7,
+			0x62f74d7a,
+			0x4f102173
 		],
 		20171206: [
 			970279891,
-			1467616289,
-			1276916078
+			0x577a0c21,
+			0x4c1c316e
 		],
 		20171213: [
-			1155797255,
+			0x44e41107,
 			991062305,
-			14707372
+			0xe06aac
 		],
 		20171220: [
-			1862140058,
-			1141603322,
+			0x6efe009a,
+			0x440b7bfa,
 			86194632
 		],
 		20171227: [
 			628764526,
-			1360269038,
-			16401490
+			0x51140eee,
+			0xfa4452
 		],
 		20180103: [
 			881806295,
-			2051168852,
-			1653561498
+			0x7a425a54,
+			0x628f589a
 		],
 		20180117: [
 			569669620,
@@ -210116,39 +210145,39 @@ var init_PacketCrypt = __esmMin((() => {
 			938751988
 		],
 		20180124: [
-			2125077728,
-			1096621309,
-			1284446714
+			0x7eaa1ce0,
+			0x415d1cfd,
+			0x4c8f19fa
 		],
 		20180131: [
-			2125077728,
-			1096621309,
-			1284446714
+			0x7eaa1ce0,
+			0x415d1cfd,
+			0x4c8f19fa
 		],
 		20180207: [
-			1168776004,
+			0x45aa1b44,
 			552015543,
-			1401426012
+			0x5388105c
 		],
 		20180213: [
 			412969394,
-			1136156333,
+			0x43b85ead,
 			729442430
 		],
 		20180221: [
-			1848599091,
+			0x6e2f6233,
 			423299686,
-			220015781
+			0xd1d2ca5
 		],
 		20180307: [
-			1205473515,
-			1267870927,
-			1985761365
+			0x47da10eb,
+			0x4b922ccf,
+			0x765c5055
 		],
 		20180309: [
-			1205473515,
-			1267870927,
-			1985761365
+			0x47da10eb,
+			0x4b922ccf,
+			0x765c5055
 		],
 		20180314: [
 			804286793,
@@ -210156,7 +210185,7 @@ var init_PacketCrypt = __esmMin((() => {
 			730148902
 		]
 	};
-	if (Math.imul && Math.imul(4294967295, 5) === -5) imul = Math.imul;
+	if (Math.imul && Math.imul(0xffffffff, 5) === -5) imul = Math.imul;
 	else imul = function(a, b) {
 		const ah = a >>> 16 & 65535;
 		const al = a & 65535;
@@ -212083,16 +212112,9 @@ end
 			};
 			const directPattern = /\b(require|dofile|loadfile)\s*(?:\(\s*(['"])([^'"\r\n]+)\2\s*\)|(['"])([^'"\r\n]+)\4|\(\s*\[\[([^\]]+)\]\s*\]\s*\)|\[\[([^\]]+)\]\])/g;
 			let match;
-			while ((match = directPattern.exec(withoutComments)) !== null) {
-				const fnType = match[1];
-				addDep(fnType, match[3] || match[5] || match[6] || match[7]);
-			}
+			while ((match = directPattern.exec(withoutComments)) !== null) addDep(match[1], match[3] || match[5] || match[6] || match[7]);
 			const pcallPattern = /\bpcall\s*\(\s*(require|dofile|loadfile)\s*,\s*(['"])([^'"\r\n]+)\2\s*\)/g;
-			while ((match = pcallPattern.exec(withoutComments)) !== null) {
-				const fnType = match[1];
-				const target = match[3];
-				addDep(fnType, target);
-			}
+			while ((match = pcallPattern.exec(withoutComments)) !== null) addDep(match[1], match[3]);
 			return dependencies;
 		}
 		/**
@@ -213723,6 +213745,7 @@ function remove$1(hook) {
 	const index = _hooks$1.indexOf(hook);
 	if (index < 0) return;
 	_hooks$1.splice(index, 1);
+	_actorHooks = _hooks$1.filter((entry) => typeof entry.actorColor === "function");
 	if (_map$1 && typeof hook.free === "function") try {
 		hook.free(_gl$6);
 	} catch (error) {
@@ -213736,6 +213759,7 @@ function remove$1(hook) {
 function register$1(hook) {
 	if (!hook || typeof hook !== "object") throw new Error("MapHooks.register takes an object");
 	_hooks$1.push(hook);
+	if (typeof hook.actorColor === "function") _actorHooks = _actorHooks.concat(hook);
 	if (_map$1 && typeof hook.init === "function") call(hook, "init", _gl$6, _map$1);
 	return () => remove$1(hook);
 }
@@ -213813,9 +213837,32 @@ function light(mapLight) {
 	}
 	return _litView;
 }
-var _hooks$1, _gl$6, _map$1, _lit, _litFor, _litView, MapHooks_default;
+function actorColor(position, objecttype, isSelf) {
+	if (!_map$1 || !_actorHooks.length) return null;
+	const actor = Object.freeze({
+		position: Object.freeze(Array.from(position)),
+		objecttype,
+		isSelf
+	});
+	let result = null;
+	for (const hook of _actorHooks) try {
+		const color = hook.actorColor(actor);
+		if (!rgb(color) || color[0] < 0 || color[1] < 0 || color[2] < 0) continue;
+		result ??= [
+			1,
+			1,
+			1
+		];
+		for (let i = 0; i < 3; i++) result[i] *= color[i];
+	} catch (error) {
+		fail$1(hook, "actorColor", error);
+	}
+	return result;
+}
+var _hooks$1, _actorHooks, _gl$6, _map$1, _lit, _litFor, _litView, MapHooks_default;
 var init_MapHooks = __esmMin((() => {
 	_hooks$1 = [];
+	_actorHooks = [];
 	_gl$6 = null;
 	_map$1 = null;
 	_lit = {
@@ -213832,6 +213879,7 @@ var init_MapHooks = __esmMin((() => {
 		stage,
 		replaces,
 		light,
+		actorColor,
 		modelNames,
 		modelsReady
 	};
@@ -216505,7 +216553,7 @@ var init_FlatColorTile = __esmMin((() => {
 // node_modules/granny-ro-js/dist/granny-ro.wasm.esm.js
 function l(e) {
 	let t = e >>> 0;
-	return ((t & 255) << 24 | (t & 65280) << 8 | (t & 16711680) >>> 8 | (t & 4278190080) >>> 24) >>> 0;
+	return ((t & 255) << 24 | (t & 65280) << 8 | (t & 0xff0000) >>> 8 | (t & 0xff000000) >>> 24) >>> 0;
 }
 function u(e, t) {
 	let n = e.length;
@@ -216704,7 +216752,7 @@ function O(e) {
 		15,
 		0
 	];
-	let t = 4294967295, n = 0;
+	let t = 0xffffffff, n = 0;
 	for (let r = 0; r < 16; r++) {
 		let i = 1 << r, a = e - i * (Math.min(Math.floor((e + i - 1) / i), 16) - 1);
 		if (a < i && (a = i), a < t && (n = r, t = a), i > e) break;
@@ -217141,7 +217189,7 @@ function De(e, t) {
 	if (!i || !i.referenceType) return [];
 	let a = z(e, r, n.header.root_object, { maxArrayRefs: t }).Meshes?.element_refs ?? [];
 	if (a.length === 0) return [];
-	let o = i.referenceType, s = R(e, o), c = {};
+	let s = R(e, i.referenceType), c = {};
 	for (let e = 0; e < s.length; e++) c[s[e].name] = s[e];
 	let l = a.length < t ? a.length : t, u = Array(l), d = 0;
 	for (let t = 0; t < l; t++) {
@@ -217467,13 +217515,13 @@ function nt(e, t, n) {
 	if (tt++, n !== t) throw Error(`[IGC_ARITH_VERIFY] ${e} divergence at call #${tt}: f64=${t} bigint=${n}`);
 }
 function at(e, t) {
-	let n = e[t] | 0, r = e[t + 1] | 0, i = e[t + 2] | 0, a = e[t + 3] | 0, o = (n | r << 8 | i << 16 | a << 24) >>> 0, s = o >>> 31 & 1, c = o & 2147483647, l = V[c >>> 4 & 15];
+	let n = e[t] | 0, r = e[t + 1] | 0, i = e[t + 2] | 0, a = e[t + 3] | 0, o = (n | r << 8 | i << 16 | a << 24) >>> 0, s = o >>> 31 & 1, c = o & 0x7fffffff, l = V[c >>> 4 & 15];
 	return l |= V[c & 15] << 4, l = l << 4 >>> 0 | V[c >>> 8 & 15], l = l << 4 >>> 0 | V[c >>> 12 & 15], l = l << 4 >>> 0 | V[c >>> 16 & 15], l = l << 4 >>> 0 | V[c >>> 20 & 15], l = l << 4 >>> 0 | V[c >>> 24 & 15], l = l << 3 >>> 0 | rt[c >>> 28 & 7], {
 		buf: e,
 		ptr: t + 4 | 0,
 		accum: s,
 		bitsLeft: 1,
-		high: 2147483647,
+		high: 0x7fffffff,
 		low: 0,
 		target: l >>> 0
 	};
@@ -217488,27 +217536,27 @@ function ot(e, t) {
 }
 function st(e) {
 	let t = e.high >>> 0, n = e.low >>> 0, r = e.target >>> 0, i = (n ^ t) >>> 0;
-	if (!(i & 1073741824)) {
-		if (!(i & 2139095040)) do {
-			t = (t << 8 | 255) >>> 0 & 2147483647, n = n << 8 >>> 0 & 2147483647;
+	if (!(i & 0x40000000)) {
+		if (!(i & 0x7f800000)) do {
+			t = (t << 8 | 255) >>> 0 & 0x7fffffff, n = n << 8 >>> 0 & 0x7fffffff;
 			let a = ot(e, 8);
-			r = (r << 8 | a) >>> 0 & 2147483647, i = (n ^ t) >>> 0;
-		} while (!(i & 2139095040));
-		if (!(i & 2013265920)) {
-			t = (t << 4 | 15) >>> 0 & 2147483647, n = n << 4 >>> 0 & 2147483647;
+			r = (r << 8 | a) >>> 0 & 0x7fffffff, i = (n ^ t) >>> 0;
+		} while (!(i & 0x7f800000));
+		if (!(i & 0x78000000)) {
+			t = (t << 4 | 15) >>> 0 & 0x7fffffff, n = n << 4 >>> 0 & 0x7fffffff;
 			let a = ot(e, 4);
-			r = (r << 4 | a) >>> 0 & 2147483647, i = (n ^ t) >>> 0;
+			r = (r << 4 | a) >>> 0 & 0x7fffffff, i = (n ^ t) >>> 0;
 		}
-		if (!(i & 1073741824)) do {
-			t = (t << 1 | 1) >>> 0 & 2147483647, n = n << 1 >>> 0 & 2147483647;
+		if (!(i & 0x40000000)) do {
+			t = (t << 1 | 1) >>> 0 & 0x7fffffff, n = n << 1 >>> 0 & 0x7fffffff;
 			let a = ot(e, 1);
-			r = (r << 1 | a) >>> 0 & 2147483647, i = (n ^ t) >>> 0;
-		} while (!(i & 1073741824));
+			r = (r << 1 | a) >>> 0 & 0x7fffffff, i = (n ^ t) >>> 0;
+		} while (!(i & 0x40000000));
 	}
 	if (n & 536870912) for (; !(t & 536870912);) {
-		n = (n & 536870911) << 1 >>> 0 & 2147483647, t = (t << 1 | 1073741825) >>> 0 & 2147483647, r = (r ^ 536870912) >>> 0;
+		n = (n & 536870911) << 1 >>> 0 & 0x7fffffff, t = (t << 1 | 0x40000001) >>> 0 & 0x7fffffff, r = (r ^ 536870912) >>> 0;
 		let i = ot(e, 1);
-		if (r = (r << 1 | i) >>> 0 & 2147483647, !(n & 536870912)) break;
+		if (r = (r << 1 | i) >>> 0 & 0x7fffffff, !(n & 536870912)) break;
 	}
 	e.high = t, e.low = n, e.target = r;
 }
@@ -217534,7 +217582,7 @@ function dt(e, t) {
 		e.bucketSize = 0, e.shiftDepth = 15, e.bandBoundary = 0;
 		return;
 	}
-	let n = 0, r = 4294967295;
+	let n = 0, r = 0xffffffff;
 	for (let e = 0; e < 16; e++) {
 		let i = 1 << e, a = ((i + t - 1) / i | 0) >>> 0;
 		a > 16 && (a = 16);
@@ -217659,8 +217707,8 @@ function xt(e, t) {
 		}
 		globalThis.__igcTraceIdx = n + 1;
 	}
-	let n = e.cumCounts[15], [r, i] = pt(e, ct(t, n)), a = e.singleCounts[r];
-	if (lt(t, i, a, n), e.singleCounts[r] = e.singleCounts[r] + 1 & 65535, r !== 0) return e.values[r];
+	let n = e.cumCounts[15], [r, i] = pt(e, ct(t, n));
+	if (lt(t, i, e.singleCounts[r], n), e.singleCounts[r] = e.singleCounts[r] + 1 & 65535, r !== 0) return e.values[r];
 	if (e.singlesLength = e.singlesLength + 1 & 65535, ft(e, e.singlesLength, 131074), e.singlesLength === e.uniqueCount) {
 		let t = e.singleCounts[0] | 0, n = -t & 65535;
 		ft(e, 0, ((-t - 1 & 65535) << 16 | n) >>> 0);
@@ -217687,7 +217735,7 @@ function H(e) {
 	return n = e.bits, e.bits = n >>> 1, e.bitlen = t - 1, n & 1;
 }
 function U(e, t) {
-	let n = t === 32 ? 4294967295 : (1 << t) - 1 >>> 0;
+	let n = t === 32 ? 0xffffffff : (1 << t) - 1 >>> 0;
 	if (e.bitlen < t) {
 		let r = Ct(e.buf, e.cur);
 		e.cur = e.cur + 4 | 0;
@@ -218966,34 +219014,34 @@ function _r(e, t, n) {
 var e, t, n, r, i$1, s, c, _, v, y, b, E, D, k, A, te, N, F, ie, ae, oe, se, ge, et, tt, V, rt, it, gt, Tt, Et, Pt, Ft, It, Lt, Rt, zt, Zt, Qt, q, $t, cn, ln, Q, vn, yn, $, bn, Qn, $n, cr;
 var init_granny_ro_wasm_esm = __esmMin((() => {
 	e = [
-		3400558520,
-		263286264,
-		2123133572,
+		0xcab067b8,
+		0xfb16df8,
+		0x7e8c7284,
 		503322974
 	];
 	t = [
-		3228360233,
+		0xc06cde29,
 		726901946,
-		2780296485,
-		4007814902
+		0xa5b7f525,
+		0xeee266f6
 	];
 	n = [
-		3046445326,
-		1270195562,
-		1344809195,
+		0xb595110e,
+		0x4bb5a56a,
+		0x502828eb,
 		78870565
 	];
 	r = [
-		1581882341,
+		0x5e499be5,
 		337601391,
-		2850755358,
-		3303915152
+		0xa9eb131e,
+		0xc4edbe90
 	];
 	i$1 = [
-		3822359857,
-		1649400864,
+		0xe3d49531,
+		0x624fdc20,
 		986724044,
-		2315223729
+		0x89ff82b1
 	];
 	s = {
 		0: `none`,
@@ -219018,7 +219066,7 @@ var init_granny_ro_wasm_esm = __esmMin((() => {
 		256,
 		512
 	];
-	v = 2147483647;
+	v = 0x7fffffff;
 	y = class extends Error {
 		constructor(e) {
 			super(e), this.name = `DecompressionError`;
@@ -219086,15 +219134,15 @@ var init_granny_ro_wasm_esm = __esmMin((() => {
 		remove(e, t, n) {
 			if (n <= 0) return;
 			let r = this.high, i = this.low, a = this.code, o = r - i + 1;
-			if (r = i + Math.floor(o * (e + t) / n) - 1 >>> 0, i = i + Math.floor(o * e / n) >>> 0, !((r ^ i) & 1073741824)) {
-				for (; !((r ^ i) & 2139095040);) {
+			if (r = i + Math.floor(o * (e + t) / n) - 1 >>> 0, i = i + Math.floor(o * e / n) >>> 0, !((r ^ i) & 0x40000000)) {
+				for (; !((r ^ i) & 0x7f800000);) {
 					i = i << 8 >>> 0, r = (r << 8 | 255) >>> 0;
 					let e = this.vbits.get(8);
 					a = (a << 8 | T(e & 15, 4) << 4 | T(e >>> 4, 4)) >>> 0;
 				}
-				for ((r ^ i) & 2013265920 || (i = i << 4 >>> 0, r = (r << 4 | 15) >>> 0, a = (a << 4 | T(this.vbits.get(4), 4)) >>> 0); !((r ^ i) & 1073741824);) i = i << 1 >>> 0, r = (r << 1 | 1) >>> 0, a = (a << 1 | this.vbits.get1()) >>> 0;
+				for ((r ^ i) & 0x78000000 || (i = i << 4 >>> 0, r = (r << 4 | 15) >>> 0, a = (a << 4 | T(this.vbits.get(4), 4)) >>> 0); !((r ^ i) & 0x40000000);) i = i << 1 >>> 0, r = (r << 1 | 1) >>> 0, a = (a << 1 | this.vbits.get1()) >>> 0;
 			}
-			for (; i & 536870912 && !(r & 536870912);) a = (a ^ 536870912) >>> 0, i = (i & 536870911) << 1 >>> 0, r = (r << 1 | 1073741825) >>> 0, a = (a << 1 | this.vbits.get1()) >>> 0;
+			for (; i & 536870912 && !(r & 536870912);) a = (a ^ 536870912) >>> 0, i = (i & 536870911) << 1 >>> 0, r = (r << 1 | 0x40000001) >>> 0, a = (a << 1 | this.vbits.get1()) >>> 0;
 			this.high = r & v, this.low = i & v, this.code = a & v;
 		}
 	};
@@ -219789,7 +219837,7 @@ function computeGroundOffset(meshes, ipRow, opts) {
 	const a = m[1];
 	const b = m[5];
 	const c = m[9];
-	let max = -Infinity;
+	let max = -1e400;
 	for (let k = 0; k < meshes.length; k++) {
 		const bind = meshes[k].bind;
 		const vc = meshes[k].vcount;
@@ -219798,7 +219846,7 @@ function computeGroundOffset(meshes, ipRow, opts) {
 			if (y > max) max = y;
 		}
 	}
-	return max === -Infinity ? 0 : -max;
+	return max === -1e400 ? 0 : -max;
 }
 /**
 * buildWorld(dir, pos, ipRow) -> Float32Array(16) GR2 world matrix.
@@ -220290,8 +220338,8 @@ function mat3MulVec3(m, v, out) {
 * suppresses the 2D sprite body, which is what normally fills entity.boundingRect.
 */
 function computeLocalAABB(meshes) {
-	let minX = Infinity, minY = Infinity, minZ = Infinity;
-	let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+	let minX = 1e400, minY = 1e400, minZ = 1e400;
+	let maxX = -1e400, maxY = -1e400, maxZ = -1e400;
 	for (let k = 0; k < meshes.length; k++) {
 		const bind = meshes[k].bind;
 		const vc = meshes[k].vcount;
@@ -220307,7 +220355,7 @@ function computeLocalAABB(meshes) {
 			if (z > maxZ) maxZ = z;
 		}
 	}
-	if (minX === Infinity) return null;
+	if (minX === 1e400) return null;
 	return {
 		min: [
 			minX,
@@ -226088,7 +226136,7 @@ var init_StatusState = __esmMin((() => {
 			DRAGON3: 16777216,
 			DRAGON4: 33554432,
 			DRAGON5: 67108864,
-			HANBOK: 134217728,
+			HANBOK: 0x8000000,
 			OKTOBERFEST: 268435456,
 			CART1: 8,
 			CART2: 128,
@@ -229383,7 +229431,7 @@ function createMiniMap({ name, htmlText, cssText, worldMap = null, townInfoToggl
 	*/
 	MiniMap.addNpcMark = function addNPCMark(key, x, y, lcolor, time) {
 		const color = [
-			(lcolor & 16711680) >> 16,
+			(lcolor & 0xff0000) >> 16,
 			(lcolor & 65280) >> 8,
 			lcolor & 255
 		];
@@ -229741,8 +229789,8 @@ var init_MapPathFinder = __esmMin((() => {
 		const previous = {};
 		const unvisited = /* @__PURE__ */ new Set();
 		for (const map in graph) {
-			distances[map] = Infinity;
-			hopCounts[map] = Infinity;
+			distances[map] = 1e400;
+			hopCounts[map] = 1e400;
 			previous[map] = null;
 			unvisited.add(map);
 		}
@@ -229751,14 +229799,14 @@ var init_MapPathFinder = __esmMin((() => {
 		if (!unvisited.has(startMap)) unvisited.add(startMap);
 		while (unvisited.size > 0) {
 			let current = null;
-			let smallestHopCount = Infinity;
-			let smallestDistance = Infinity;
+			let smallestHopCount = 1e400;
+			let smallestDistance = 1e400;
 			for (const map of unvisited) if (hopCounts[map] < smallestHopCount || hopCounts[map] === smallestHopCount && distances[map] < smallestDistance) {
 				smallestHopCount = hopCounts[map];
 				smallestDistance = distances[map];
 				current = map;
 			}
-			if (current === endMap || current === null || hopCounts[current] === Infinity) break;
+			if (current === endMap || current === null || hopCounts[current] === 1e400) break;
 			unvisited.delete(current);
 			if (graph[current]) for (const neighbor in graph[current]) {
 				if (!hopCounts.hasOwnProperty(neighbor)) continue;
@@ -230161,7 +230209,7 @@ var init_Navigation = __esmMin((() => {
 		}
 		maxRadius = maxRadius || 10;
 		let radius = 1;
-		let bestDistance = Infinity;
+		let bestDistance = 1e400;
 		let bestCell = null;
 		while (radius <= maxRadius) {
 			for (let offsetY = -radius; offsetY <= radius; offsetY++) for (let offsetX = -radius; offsetX <= radius; offsetX++) {
@@ -238062,7 +238110,7 @@ var init_Bank$1 = __esmMin((() => {
 	* Render HTML
 	*/
 	Bank.render = () => Bank_default$2;
-	maxInt = 2147483647;
+	maxInt = 0x7fffffff;
 	_preferences$39 = Preferences.get("Bank", {
 		x: 230,
 		y: 295
@@ -238599,7 +238647,7 @@ var init_FPS = __esmMin((() => {
 	FPS = new GUIComponent("FPS", FPS_default$1);
 	FPS.render = () => FPS_default$2;
 	_maxFPSRegistered = 0;
-	_minFPSRegistered = Infinity;
+	_minFPSRegistered = 1e400;
 	_tickFn = null;
 	_preferences$37 = Preferences.get("FPS", {
 		show: false,
@@ -238632,7 +238680,7 @@ var init_FPS = __esmMin((() => {
 		const fpsEl = root.querySelector("#fpsCounter");
 		const fpsRoot = root.querySelector("#FPS");
 		const fpsLowEl = root.querySelector("#fpsLowCounter");
-		_minFPSRegistered = Infinity;
+		_minFPSRegistered = 1e400;
 		_maxFPSRegistered = 0;
 		fpsLowEl.textContent = "--";
 		let startTime = 0;
@@ -239461,7 +239509,6 @@ function attachTouchDrag(container, { itemSelector, getPayload, createGhost = nu
 		cancel();
 	};
 }
-var init_TouchDrag = __esmMin((() => {}));
 // src/UI/Components/SkillList/SkillRequirements.js
 function getOwnedSkill(ownedSkills, skillId) {
 	return ownedSkills?.get?.(skillId) ?? ownedSkills?.[skillId] ?? null;
@@ -239592,7 +239639,6 @@ function createSkillUpgradeOrder(options) {
 	for (const skillId of plan.keys()) if (!visit(skillId)) return null;
 	return order;
 }
-var init_SkillRequirements = __esmMin((() => {}));
 // src/UI/Components/SkillList/SkillListCommon.js
 function _escapeHTML$3(text) {
 	const div = document.createElement("div");
@@ -240024,12 +240070,9 @@ function createSkillList({ name, htmlText, cssText, hasTabs = false, showDescOnM
 			}
 		}
 		positions[SkillTreeView[JobId]["list"]] = { ...SkillTreeView[JobId] };
-		if (SkillTreeView[JobId]["beforeJob"] !== null) {
-			const beforeJob = SkillTreeView[JobId]["beforeJob"];
-			getSkillPosition(beforeJob).forEach((items, list) => {
-				positions[list] = positions[list] ? Object.assign(positions[list], items) : items;
-			});
-		}
+		if (SkillTreeView[JobId]["beforeJob"] !== null) getSkillPosition(SkillTreeView[JobId]["beforeJob"]).forEach((items, list) => {
+			positions[list] = positions[list] ? Object.assign(positions[list], items) : items;
+		});
 		return withoutHiddenSkills(positions, JobId);
 	}
 	Component.addSkill = function addSkill(skill) {
@@ -240594,8 +240637,6 @@ var init_SkillListCommon = __esmMin((() => {
 	init_SkillTargetSelection();
 	init_SkillTreeView();
 	init_SkillTreeMods();
-	init_TouchDrag();
-	init_SkillRequirements();
 	init_UIManager();
 	_skillConstNames = null;
 }));
@@ -246139,7 +246180,6 @@ function eventTarget(el) {
 }
 var FOCUSABLE, NEVER, NOT_WINDOWS, KEY_ATTRIBUTES, STATE_CLASSES, SAME_BOX, JoystickFocusScan_default;
 var init_JoystickFocusScan = __esmMin((() => {
-	init_TouchDrag();
 	init_JoystickWindowProfiles();
 	init_JoystickCarry();
 	FOCUSABLE = [
@@ -247569,7 +247609,7 @@ function renderGrid() {
 	grid.className = "jk-keys";
 	Object.assign(grid.style, {
 		display: "grid",
-		gridTemplateColumns: `repeat(20, ${27 / 2}px)`,
+		gridTemplateColumns: `repeat(20, 13.5px)`,
 		columnGap: "3px",
 		rowGap: "3px"
 	});
@@ -247851,7 +247891,7 @@ function moveWithStick(gp, now) {
 	}
 	if (_stickDir === void 0) {
 		_stickDir = direction;
-		_stickNextAt = Infinity;
+		_stickNextAt = 1e400;
 		return;
 	}
 	if (direction !== _stickDir) {
@@ -248371,7 +248411,7 @@ function setFocus(win, el, list, moveCursor = true) {
 	JoystickDomEvents_default.hover(JoystickFocusScan_default.eventTarget(el), true);
 	if (win.profile.onFocus) win.profile.onFocus(el, win);
 	if (moveCursor) parkCursor();
-	_hintsAt = -Infinity;
+	_hintsAt = -1e400;
 	refresh$1();
 }
 /**
@@ -248517,13 +248557,13 @@ function followCursor() {
 		if (hit.el !== _el) setFocus(hit.win, hit.el, JoystickFocusScan_default.focusables(hit.win), false);
 		else if (_detached) {
 			JoystickDomEvents_default.hover(JoystickFocusScan_default.eventTarget(_el), true);
-			_hintsAt = -Infinity;
+			_hintsAt = -1e400;
 		}
 		_detached = false;
 	} else if (!_detached) {
 		if (_el) JoystickDomEvents_default.hover(JoystickFocusScan_default.eventTarget(_el), false);
 		_detached = true;
-		_hintsAt = -Infinity;
+		_hintsAt = -1e400;
 	}
 }
 /**
@@ -248534,11 +248574,11 @@ function move(direction) {
 	if (!_win) return;
 	const profile = _win.profile;
 	if (!_detached && _el && profile.direction && profile.direction(direction, _el, _win)) {
-		_hintsAt = -Infinity;
+		_hintsAt = -1e400;
 		return;
 	}
 	if (!_detached && _el && JoystickValueInput_default.step(_el, direction)) {
-		_hintsAt = -Infinity;
+		_hintsAt = -1e400;
 		return;
 	}
 	if (!_detached && profile.scroll && (direction === "up" || direction === "down")) {
@@ -248596,7 +248636,7 @@ function activate() {
 	const profile = _win.profile;
 	_followUntil = _frameTime + FOLLOW_MS;
 	if (!(profile.primary && profile.primary(_el, _win))) pressGeneric(_el);
-	_hintsAt = -Infinity;
+	_hintsAt = -1e400;
 }
 /**
 * A window's cancel or close button.
@@ -248638,7 +248678,7 @@ function back() {
 	const popups = infoToClose();
 	if (popups.length) {
 		popups.forEach(closeWindow);
-		_hintsAt = -Infinity;
+		_hintsAt = -1e400;
 		return;
 	}
 	if (!_win) {
@@ -248647,13 +248687,13 @@ function back() {
 	}
 	const profile = _win.profile;
 	if (profile.back && profile.back(_win, _el)) {
-		_hintsAt = -Infinity;
+		_hintsAt = -1e400;
 		return;
 	}
 	const close = findClose(_win);
 	if (close) {
 		JoystickDomEvents_default.press(close);
-		_hintsAt = -Infinity;
+		_hintsAt = -1e400;
 		return;
 	}
 	if (!profile.dialog) exit();
@@ -248702,7 +248742,7 @@ function switchTab(delta) {
 	const before = new Set(JoystickFocusScan_default.focusables(_win));
 	JoystickDomEvents_default.press(JoystickFocusScan_default.eventTarget(next.tab));
 	JoystickFocusTabs_default.remember(_win, next.index);
-	_hintsAt = -Infinity;
+	_hintsAt = -1e400;
 	if (fromTab) {
 		const list = JoystickFocusScan_default.focusables(_win);
 		if (list.indexOf(next.tab) !== -1) setFocus(_win, next.tab, list);
@@ -248777,7 +248817,7 @@ function openActions() {
 */
 function startCarry(el) {
 	if (!el || !JoystickCarry_default.pickUp(el)) return false;
-	_hintsAt = -Infinity;
+	_hintsAt = -1e400;
 	refresh$1();
 	return true;
 }
@@ -248794,12 +248834,12 @@ function placeCarried() {
 	}
 	if (target) JoystickCarry_default.place(target);
 	else JoystickCarry_default.cancel();
-	_hintsAt = -Infinity;
+	_hintsAt = -1e400;
 	refresh$1();
 }
 function cancelCarry() {
 	JoystickCarry_default.cancel();
-	_hintsAt = -Infinity;
+	_hintsAt = -1e400;
 	refresh$1();
 }
 function genericLabel(el) {
@@ -248984,7 +249024,7 @@ function frame$1(gp, now) {
 		claimDown();
 		JoystickKeyboard_default.frame(gp, events, down, time);
 		JoystickFocusOverlay_default.hideHints();
-		_hintsAt = -Infinity;
+		_hintsAt = -1e400;
 		return;
 	}
 	const wasActive = _active$3;
@@ -249058,10 +249098,10 @@ function dispose$1() {
 	_armed = /* @__PURE__ */ new Set();
 	_dialogs = /* @__PURE__ */ new Set();
 	_known = /* @__PURE__ */ new Set();
-	_followUntil = -Infinity;
-	_scanAt = -Infinity;
-	_hintsAt = -Infinity;
-	_lostAt = -Infinity;
+	_followUntil = -1e400;
+	_scanAt = -1e400;
+	_hintsAt = -1e400;
+	_lostAt = -1e400;
 	_lastPadAt = 0;
 	_lastMouseAt = 0;
 	_mouseX = NaN;
@@ -249146,11 +249186,11 @@ var init_JoystickUIFocus = __esmMin((() => {
 	_xTaken = false;
 	_dialogs = /* @__PURE__ */ new Set();
 	_known = /* @__PURE__ */ new Set();
-	_followUntil = -Infinity;
-	_scanAt = -Infinity;
+	_followUntil = -1e400;
+	_scanAt = -1e400;
 	_frameTime = 0;
-	_hintsAt = -Infinity;
-	_lostAt = -Infinity;
+	_hintsAt = -1e400;
+	_lostAt = -1e400;
 	_skillWait = false;
 	_tabFocus = null;
 	_afterRelease = [];
@@ -254940,18 +254980,18 @@ var init_Refine = __esmMin((() => {
 	Refine.hammer = 0;
 	itemMessageMapping = {
 		2988: [
-			1000336,
-			1000355,
-			1000368,
-			1000369,
-			1000370,
-			1000371
+			0xf4390,
+			0xf43a3,
+			0xf43b0,
+			0xf43b1,
+			0xf43b2,
+			0xf43b3
 		],
 		2989: [
 			6225,
 			6226,
-			1000331,
-			1000333
+			0xf438b,
+			0xf438d
 		],
 		2990: [6223, 6624]
 	};
@@ -256066,7 +256106,7 @@ var init_StrEffect = __esmMin((() => {
 	_modelView = null;
 	AIM_PIVOT_X = 320;
 	AIM_PIVOT_Y = 240;
-	PIXEL_TO_WORLD_Z = 1 / 5;
+	PIXEL_TO_WORLD_Z = .2;
 	anim = {
 		frame: 0,
 		type: 0,
@@ -259378,7 +259418,6 @@ var init_InventoryCommon = __esmMin((() => {
 	init_Enchant();
 	init_Mail$1();
 	init_WriteRodex();
-	init_TouchDrag();
 	init_InventoryItemTransfer();
 	init_HtmlHelper();
 }));
@@ -262586,7 +262625,7 @@ function clampChatFontScale(scale) {
 		1.4
 	];
 	let best = allowed[0];
-	let bestDist = Infinity;
+	let bestDist = 1e400;
 	scale = parseFloat(scale);
 	if (!isFinite(scale) || scale <= 0) return 1;
 	for (let i = 0; i < allowed.length; ++i) {
@@ -262679,7 +262718,7 @@ var init_ChatBox = __esmMin((() => {
 	_messageGeneration = 0;
 	_preferences$27 = Preferences.get("ChatBox", {
 		x: 0,
-		y: Infinity,
+		y: 1e400,
 		height: 2,
 		fontScale: 1,
 		magnet_top: false,
@@ -269602,7 +269641,7 @@ var init_SnowWeather = __esmMin((() => {
 			if (!spr || !act) return;
 			this.spr = spr;
 			this.act = act;
-			let remaining = Infinity;
+			let remaining = 1e400;
 			if (this.endTick > 0) {
 				remaining = this.endTick - tick;
 				if (remaining <= 0) {
@@ -269840,7 +269879,7 @@ var init_SakuraWeatherEffect = __esmMin((() => {
 			const spr = Client.loadFile(path + ".spr", null, null, { to_rgba: true });
 			const act = Client.loadFile(path + ".act");
 			if (!spr || !act) return;
-			let remaining = Infinity;
+			let remaining = 1e400;
 			if (this.endTick > 0) {
 				remaining = this.endTick - tick;
 				if (remaining <= 0) {
@@ -271912,8 +271951,8 @@ var init_Model = __esmMin((() => {
 	mat4$16 = gl_matrix_default.mat4;
 	Box = class {
 		constructor() {
-			this.max = vec3$4.fromValues(-Infinity, -Infinity, -Infinity);
-			this.min = vec3$4.fromValues(Infinity, Infinity, Infinity);
+			this.max = vec3$4.fromValues(-1e400, -1e400, -1e400);
+			this.min = vec3$4.fromValues(1e400, 1e400, 1e400);
 			this.offset = vec3$4.create();
 			this.range = vec3$4.create();
 			this.center = vec3$4.create();
@@ -273292,9 +273331,7 @@ function updateNodeMatrices(self, frame) {
 	const instances = model.instances;
 	for (let i = 0, count = self.objects.length; i < count; ++i) {
 		const obj = self.objects[i];
-		const node = nodes[obj.nodeIndex];
-		const instanceMatrix = instances[obj.instIndex];
-		getNodeMatrixAtFrame(ctx, node, instanceMatrix, frame, model.animLen, obj.modelMat, obj.normalMat);
+		getNodeMatrixAtFrame(ctx, nodes[obj.nodeIndex], instances[obj.instIndex], frame, model.animLen, obj.modelMat, obj.normalMat);
 	}
 }
 var _program$20, _normalMat, mat4$15, mat3$1, quat, vec3$3, _light, RsmEffect;
@@ -274863,7 +274900,7 @@ var init_Trail = __esmMin((() => {
 			];
 			this.position = EF_Inst_Par.position;
 			if (effect.angles) {
-				this.targetDistance = Infinity;
+				this.targetDistance = 1e400;
 				this.directions = effect.angles.map((angle) => {
 					const rad = angle * Math.PI / 180;
 					return [Math.cos(rad), Math.sin(rad)];
@@ -274894,7 +274931,7 @@ var init_Trail = __esmMin((() => {
 				this.needCleanUp = true;
 				return;
 			}
-			const maxDistance = this.stopAtTarget ? this.targetDistance + this.overshoot : Infinity;
+			const maxDistance = this.stopAtTarget ? this.targetDistance + this.overshoot : 1e400;
 			const cellsPerMs = this.speed / 1e3;
 			while (this.nextSpawnTick <= tick) {
 				const distance = this.startOffset + (this.nextSpawnTick - this.startTick) * cellsPerMs;
@@ -275053,7 +275090,7 @@ var init_WaterfallEffect = __esmMin((() => {
 	init_WaterfallParticle();
 	mat4$13 = gl_matrix_default.mat4;
 	_matrix$4 = mat4$13.create();
-	UNIT = 1 / 5;
+	UNIT = .2;
 	LAYER_COUNT = 4;
 	SEGMENT_COUNT = 5;
 	TEXTURE_COUNT = 3;
@@ -277098,7 +277135,6 @@ function customMapBgm(config, worldResource) {
 	const entry = entries(config).get(String(worldResource).toLowerCase());
 	return entry && typeof entry.bgm === "string" && entry.bgm ? entry.bgm : null;
 }
-var init_CustomMaps = __esmMin((() => {}));
 // src/Renderer/Effects/Damage.js
 var EndureSound, dpr$1, procCanvas$1, procCtx$1, _skin, _damageSkins, _loadedSkinsData, _enableSuffix, _msgNames, _list$1, _rgbaFrame, prevCombo, Damage;
 var init_Damage = __esmMin((() => {
@@ -278873,7 +278909,6 @@ var init_MapRenderer = __esmMin((() => {
 	init_ScreenEffectManager();
 	init_Sky();
 	init_WeatherEffect();
-	init_CustomMaps();
 	init_Configs();
 	init_Damage();
 	init_Graphics();
@@ -279912,8 +279947,8 @@ function ensureSplashFrame(gl) {
 	_splashFrame = null;
 	const w = 16, h = 16;
 	const data = /* @__PURE__ */ new Uint8Array(1024);
-	const cx = 15 / 2;
-	const cy = 15 / 2;
+	const cx = 7.5;
+	const cy = 7.5;
 	const maxR = Math.min(cx, cy);
 	for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
 		const dx = x - cx;
@@ -279951,8 +279986,8 @@ function ensurePuddleFrame(gl) {
 	_puddleFrame = null;
 	const w = 64, h = 64;
 	const data = /* @__PURE__ */ new Uint8Array(16384);
-	const cx = 63 / 2;
-	const cy = 63 / 2;
+	const cx = 31.5;
+	const cy = 31.5;
 	const maxR = Math.min(cx, cy) * .85;
 	for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
 		const dx = x - cx;
@@ -280374,7 +280409,7 @@ var init_RainWeather = __esmMin((() => {
 		}
 		updatePuddle(x, y, z, tick) {
 			let bestPuddle = null;
-			let bestDistSq = Infinity;
+			let bestDistSq = 1e400;
 			for (let i = 0; i < this.puddles.length; i++) {
 				const p = this.puddles[i];
 				const dx = p.x - x;
@@ -280410,7 +280445,7 @@ var init_RainWeather = __esmMin((() => {
 				if (!tooClose) {
 					if (this.puddles.length >= MAX_PUDDLES) {
 						let worstIdx = 0;
-						let minScore = Infinity;
+						let minScore = 1e400;
 						for (let i = 0; i < this.puddles.length; i++) {
 							const score = this.puddles[i].size * this.puddles[i].alpha;
 							if (score < minScore) {
@@ -280503,7 +280538,7 @@ var init_RainWeather = __esmMin((() => {
 				SpriteRenderer.offset[1] = 0;
 				SpriteRenderer.render(false);
 			}
-			let remaining = Infinity;
+			let remaining = 1e400;
 			if (this.endTick > 0) {
 				remaining = this.endTick - tick;
 				if (remaining <= 0) {
@@ -283600,7 +283635,7 @@ var init_LockOnTarget = __esmMin((() => {
 					const ctx = this.getContext("2d");
 					ctx.save();
 					ctx.translate(this.width / 2, this.height / 2);
-					ctx.rotate(45 / 180 * Math.PI);
+					ctx.rotate(.25 * Math.PI);
 					ctx.translate(-this.width / 2, -this.height / 2);
 					ctx.drawImage(this, 0, 0);
 					ctx.restore();
@@ -303312,6 +303347,7 @@ var init_liblua5_1 = __esmMin((() => {
 }));
 // node_modules/lodash/lodash.js
 var require_lodash = /* @__PURE__ */ __commonJSMin(((exports, module, this$2) => {
+	var define;
 	/**
 	* @license
 	* Lodash <https://lodash.com/>
@@ -303348,9 +303384,9 @@ var require_lodash = /* @__PURE__ */ __commonJSMin(((exports, module, this$2) =>
 		/** Used to indicate the type of lazy iteratees. */
 		var LAZY_FILTER_FLAG = 1, LAZY_MAP_FLAG = 2, LAZY_WHILE_FLAG = 3;
 		/** Used as references for various `Number` constants. */
-		var INFINITY = 1 / 0, MAX_SAFE_INTEGER = 9007199254740991, MAX_INTEGER = 17976931348623157e292, NAN = NaN;
+		var INFINITY = 1 / 0, MAX_SAFE_INTEGER = 0x1fffffffffffff, MAX_INTEGER = 17976931348623157e292, NAN = NaN;
 		/** Used as references for the maximum length and index of an array. */
-		var MAX_ARRAY_LENGTH = 4294967295, MAX_ARRAY_INDEX = MAX_ARRAY_LENGTH - 1, HALF_MAX_ARRAY_LENGTH = MAX_ARRAY_LENGTH >>> 1;
+		var MAX_ARRAY_LENGTH = 0xffffffff, MAX_ARRAY_INDEX = MAX_ARRAY_LENGTH - 1, HALF_MAX_ARRAY_LENGTH = MAX_ARRAY_LENGTH >>> 1;
 		/** Used to associate wrap methods with their bit flags. */
 		var wrapFlags = [
 			["ary", WRAP_ARY_FLAG],
@@ -303422,9 +303458,7 @@ var require_lodash = /* @__PURE__ */ __commonJSMin(((exports, module, this$2) =>
 		/** Used to ensure capturing order of template delimiters. */
 		var reNoMatch = /($^)/;
 		/** Used to match unescaped characters in compiled string literals. */
-		var reUnescapedString = /['\n\r\u2028\u2029\\]/g;
-		/** Used to compose unicode character classes. */
-		var rsAstralRange = "\\ud800-\\udfff", rsComboRange = "\\u0300-\\u036f\\ufe20-\\ufe2f\\u20d0-\\u20ff", rsDingbatRange = "\\u2700-\\u27bf", rsLowerRange = "a-z\\xdf-\\xf6\\xf8-\\xff", rsMathOpRange = "\\xac\\xb1\\xd7\\xf7", rsNonCharRange = "\\x00-\\x2f\\x3a-\\x40\\x5b-\\x60\\x7b-\\xbf", rsPunctuationRange = "\\u2000-\\u206f", rsSpaceRange = " \\t\\x0b\\f\\xa0\\ufeff\\n\\r\\u2028\\u2029\\u1680\\u180e\\u2000\\u2001\\u2002\\u2003\\u2004\\u2005\\u2006\\u2007\\u2008\\u2009\\u200a\\u202f\\u205f\\u3000", rsUpperRange = "A-Z\\xc0-\\xd6\\xd8-\\xde", rsVarRange = "\\ufe0e\\ufe0f", rsBreakRange = rsMathOpRange + rsNonCharRange + rsPunctuationRange + rsSpaceRange;
+		var reUnescapedString = /['\n\r\u2028\u2029\\]/g, rsAstralRange = "\\ud800-\\udfff", rsComboRange = "\\u0300-\\u036f\\ufe20-\\ufe2f\\u20d0-\\u20ff", rsDingbatRange = "\\u2700-\\u27bf", rsLowerRange = "a-z\\xdf-\\xf6\\xf8-\\xff", rsUpperRange = "A-Z\\xc0-\\xd6\\xd8-\\xde", rsVarRange = "\\ufe0e\\ufe0f", rsBreakRange = "\\xac\\xb1\\xd7\\xf7\\x00-\\x2f\\x3a-\\x40\\x5b-\\x60\\x7b-\\xbf\\u2000-\\u206f \\t\\x0b\\f\\xa0\\ufeff\\n\\r\\u2028\\u2029\\u1680\\u180e\\u2000\\u2001\\u2002\\u2003\\u2004\\u2005\\u2006\\u2007\\u2008\\u2009\\u200a\\u202f\\u205f\\u3000";
 		/** Used to compose unicode capture groups. */
 		var rsApos = "['’]", rsAstral = "[" + rsAstralRange + "]", rsBreak = "[" + rsBreakRange + "]", rsCombo = "[" + rsComboRange + "]", rsDigits = "\\d+", rsDingbat = "[" + rsDingbatRange + "]", rsLower = "[" + rsLowerRange + "]", rsMisc = "[^" + rsAstralRange + rsBreakRange + rsDigits + rsDingbatRange + rsLowerRange + rsUpperRange + "]", rsFitz = "\\ud83c[\\udffb-\\udfff]", rsModifier = "(?:" + rsCombo + "|" + rsFitz + ")", rsNonAstral = "[^" + rsAstralRange + "]", rsRegional = "(?:\\ud83c[\\udde6-\\uddff]){2}", rsSurrPair = "[\\ud800-\\udbff][\\udc00-\\udfff]", rsUpper = "[" + rsUpperRange + "]", rsZWJ = "\\u200d";
 		/** Used to compose unicode regexes. */
@@ -305856,7 +305890,7 @@ var require_lodash = /* @__PURE__ */ __commonJSMin(((exports, module, this$2) =>
 			* @returns {Array} Returns the new array of shared values.
 			*/
 			function baseIntersection(arrays, iteratee, comparator) {
-				var includes = comparator ? arrayIncludesWith : arrayIncludes, length = arrays[0].length, othLength = arrays.length, othIndex = othLength, caches = Array(othLength), maxLength = Infinity, result = [];
+				var includes = comparator ? arrayIncludesWith : arrayIncludes, length = arrays[0].length, othLength = arrays.length, othIndex = othLength, caches = Array(othLength), maxLength = 1e400, result = [];
 				while (othIndex--) {
 					var array = arrays[othIndex];
 					if (othIndex && iteratee) array = arrayMap(array, baseUnary(iteratee));
@@ -306670,7 +306704,7 @@ var require_lodash = /* @__PURE__ */ __commonJSMin(((exports, module, this$2) =>
 				if (isArray(value)) return arrayMap(value, baseToString) + "";
 				if (isSymbol(value)) return symbolToString ? symbolToString.call(value) : "";
 				var result = value + "";
-				return result == "0" && 1 / value == -Infinity ? "-0" : result;
+				return result == "0" && 1 / value == -1e400 ? "-0" : result;
 			}
 			/**
 			* The base implementation of `_.uniqBy` without support for iteratee shorthands.
@@ -307289,7 +307323,7 @@ var require_lodash = /* @__PURE__ */ __commonJSMin(((exports, module, this$2) =>
 					while (++index < length) {
 						func = funcs[index];
 						var funcName = getFuncName(func), data = funcName == "wrapper" ? getData(func) : undefined;
-						if (data && isLaziable(data[0]) && data[1] == (WRAP_ARY_FLAG | WRAP_CURRY_FLAG | WRAP_PARTIAL_FLAG | WRAP_REARG_FLAG) && !data[4].length && data[9] == 1) wrapper = wrapper[getFuncName(data[0])].apply(wrapper, data[3]);
+						if (data && isLaziable(data[0]) && data[1] == 424 && !data[4].length && data[9] == 1) wrapper = wrapper[getFuncName(data[0])].apply(wrapper, data[3]);
 						else wrapper = func.length == 1 && isLaziable(func) ? wrapper[funcName]() : wrapper.thru(func);
 					}
 					return function() {
@@ -307321,7 +307355,7 @@ var require_lodash = /* @__PURE__ */ __commonJSMin(((exports, module, this$2) =>
 			* @returns {Function} Returns the new wrapped function.
 			*/
 			function createHybrid(func, bitmask, thisArg, partials, holders, partialsRight, holdersRight, argPos, ary, arity) {
-				var isAry = bitmask & WRAP_ARY_FLAG, isBind = bitmask & WRAP_BIND_FLAG, isBindKey = bitmask & WRAP_BIND_KEY_FLAG, isCurried = bitmask & (WRAP_CURRY_FLAG | WRAP_CURRY_RIGHT_FLAG), isFlip = bitmask & WRAP_FLIP_FLAG, Ctor = isBindKey ? undefined : createCtor(func);
+				var isAry = bitmask & WRAP_ARY_FLAG, isBind = bitmask & WRAP_BIND_FLAG, isBindKey = bitmask & WRAP_BIND_KEY_FLAG, isCurried = bitmask & 24, isFlip = bitmask & WRAP_FLIP_FLAG, Ctor = isBindKey ? undefined : createCtor(func);
 				function wrapper() {
 					var length = arguments.length, args = Array(length), index = length;
 					while (index--) args[index] = arguments[index];
@@ -307495,7 +307529,7 @@ var require_lodash = /* @__PURE__ */ __commonJSMin(((exports, module, this$2) =>
 				var isCurry = bitmask & WRAP_CURRY_FLAG, newHolders = isCurry ? holders : undefined, newHoldersRight = isCurry ? undefined : holders, newPartials = isCurry ? partials : undefined, newPartialsRight = isCurry ? undefined : partials;
 				bitmask |= isCurry ? WRAP_PARTIAL_FLAG : WRAP_PARTIAL_RIGHT_FLAG;
 				bitmask &= ~(isCurry ? WRAP_PARTIAL_RIGHT_FLAG : WRAP_PARTIAL_FLAG);
-				if (!(bitmask & WRAP_CURRY_BOUND_FLAG)) bitmask &= ~(WRAP_BIND_FLAG | WRAP_BIND_KEY_FLAG);
+				if (!(bitmask & WRAP_CURRY_BOUND_FLAG)) bitmask &= -4;
 				var newData = [
 					func,
 					bitmask,
@@ -307588,7 +307622,7 @@ var require_lodash = /* @__PURE__ */ __commonJSMin(((exports, module, this$2) =>
 				if (!isBindKey && typeof func != "function") throw new TypeError(FUNC_ERROR_TEXT);
 				var length = partials ? partials.length : 0;
 				if (!length) {
-					bitmask &= ~(WRAP_PARTIAL_FLAG | WRAP_PARTIAL_RIGHT_FLAG);
+					bitmask &= -97;
 					partials = holders = undefined;
 				}
 				ary = ary === undefined ? ary : nativeMax(toInteger(ary), 0);
@@ -307618,10 +307652,10 @@ var require_lodash = /* @__PURE__ */ __commonJSMin(((exports, module, this$2) =>
 				partials = newData[3];
 				holders = newData[4];
 				arity = newData[9] = newData[9] === undefined ? isBindKey ? 0 : func.length : nativeMax(newData[9] - length, 0);
-				if (!arity && bitmask & (WRAP_CURRY_FLAG | WRAP_CURRY_RIGHT_FLAG)) bitmask &= ~(WRAP_CURRY_FLAG | WRAP_CURRY_RIGHT_FLAG);
+				if (!arity && bitmask & 24) bitmask &= -25;
 				if (!bitmask || bitmask == WRAP_BIND_FLAG) var result = createBind(func, bitmask, thisArg);
 				else if (bitmask == WRAP_CURRY_FLAG || bitmask == WRAP_CURRY_RIGHT_FLAG) result = createCurry(func, bitmask, arity);
-				else if ((bitmask == WRAP_PARTIAL_FLAG || bitmask == (WRAP_BIND_FLAG | WRAP_PARTIAL_FLAG)) && !holders.length) result = createPartial(func, bitmask, thisArg, partials);
+				else if ((bitmask == WRAP_PARTIAL_FLAG || bitmask == 33) && !holders.length) result = createPartial(func, bitmask, thisArg, partials);
 				else result = createHybrid.apply(undefined, newData);
 				return setWrapToString((data ? baseSetData : setData)(result, newData), func, bitmask);
 			}
@@ -308316,8 +308350,8 @@ var require_lodash = /* @__PURE__ */ __commonJSMin(((exports, module, this$2) =>
 			* @returns {Array} Returns `data`.
 			*/
 			function mergeData(data, source) {
-				var bitmask = data[1], srcBitmask = source[1], newBitmask = bitmask | srcBitmask, isCommon = newBitmask < (WRAP_BIND_FLAG | WRAP_BIND_KEY_FLAG | WRAP_ARY_FLAG);
-				var isCombo = srcBitmask == WRAP_ARY_FLAG && bitmask == WRAP_CURRY_FLAG || srcBitmask == WRAP_ARY_FLAG && bitmask == WRAP_REARG_FLAG && data[7].length <= source[8] || srcBitmask == (WRAP_ARY_FLAG | WRAP_REARG_FLAG) && source[7].length <= source[8] && bitmask == WRAP_CURRY_FLAG;
+				var bitmask = data[1], srcBitmask = source[1], newBitmask = bitmask | srcBitmask, isCommon = newBitmask < 131;
+				var isCombo = srcBitmask == WRAP_ARY_FLAG && bitmask == WRAP_CURRY_FLAG || srcBitmask == WRAP_ARY_FLAG && bitmask == WRAP_REARG_FLAG && data[7].length <= source[8] || srcBitmask == 384 && source[7].length <= source[8] && bitmask == WRAP_CURRY_FLAG;
 				if (!(isCommon || isCombo)) return data;
 				if (srcBitmask & WRAP_BIND_FLAG) {
 					data[2] = source[2];
@@ -308543,7 +308577,7 @@ var require_lodash = /* @__PURE__ */ __commonJSMin(((exports, module, this$2) =>
 			function toKey(value) {
 				if (typeof value == "string" || isSymbol(value)) return value;
 				var result = value + "";
-				return result == "0" && 1 / value == -Infinity ? "-0" : result;
+				return result == "0" && 1 / value == -1e400 ? "-0" : result;
 			}
 			/**
 			* Converts `func` to its source code.
@@ -311610,7 +311644,7 @@ var require_lodash = /* @__PURE__ */ __commonJSMin(((exports, module, this$2) =>
 			* // => 'hiya fred!'
 			*/
 			var bindKey = baseRest(function(object, key, partials) {
-				var bitmask = WRAP_BIND_FLAG | WRAP_BIND_KEY_FLAG;
+				var bitmask = 3;
 				if (partials.length) {
 					var holders = replaceHolders(partials, getHolder(bindKey));
 					bitmask |= WRAP_PARTIAL_FLAG;
@@ -313620,7 +313654,7 @@ var require_lodash = /* @__PURE__ */ __commonJSMin(((exports, module, this$2) =>
 			function toFinite(value) {
 				if (!value) return value === 0 ? value : 0;
 				value = toNumber(value);
-				if (value === INFINITY || value === -Infinity) return (value < 0 ? -1 : 1) * MAX_INTEGER;
+				if (value === INFINITY || value === -1e400) return (value < 0 ? -1 : 1) * MAX_INTEGER;
 				return value === value ? value : 0;
 			}
 			/**
@@ -318057,7 +318091,7 @@ function formatProperty(ctx, value, recurseTimes, visibleKeys, key, array) {
 }
 function reduceToSingleString(output, base, braces) {
 	if (output.reduce(function(prev, cur) {
-		if (cur.indexOf("\n") >= 0);
+		cur.indexOf("\n");
 		return prev + cur.replace(/\u001b\[\d\d?m/g, "").length + 1;
 	}, 0) > 60) return braces[0] + (base === "" ? "" : base + "\n ") + " " + output.join(",\n  ") + " " + braces[1];
 	return braces[0] + base + " " + output.join(", ") + " " + braces[1];
@@ -318321,10 +318355,10 @@ var init_wasmoon_lua5_1 = __esmMin((() => {
 				namewhat,
 				what,
 				source,
-				currentline: currentline === 4294967295 ? "?" : currentline,
+				currentline: currentline === 0xffffffff ? "?" : currentline,
 				nups,
-				linedefined: linedefined === 4294967295 ? "?" : linedefined,
-				lastlinedefined: lastlinedefined === 4294967295 ? "?" : lastlinedefined,
+				linedefined: linedefined === 0xffffffff ? "?" : linedefined,
+				lastlinedefined: lastlinedefined === 0xffffffff ? "?" : lastlinedefined,
 				short_src,
 				i_ci
 			};
@@ -319150,8 +319184,8 @@ var init_wasmoon_lua5_1 = __esmMin((() => {
 					var a = za();
 					0 == a && (a += 4);
 					var b = G[a >> 2], c = G[a + 4 >> 2];
-					34821223 == b && 2310721022 == c || g(`Stack overflow! Stack cookie has been overwritten at ${Aa(a)}, expected hex dwords 0x89BACDFE and 0x2135467, but received ${Aa(c)} ${Aa(b)}`);
-					1668509029 != G[0] && g("Runtime error: The application has corrupted its heap memory area (address zero)!");
+					34821223 == b && 0x89bacdfe == c || g(`Stack overflow! Stack cookie has been overwritten at ${Aa(a)}, expected hex dwords 0x89BACDFE and 0x2135467, but received ${Aa(c)} ${Aa(b)}`);
+					0x63736d65 != G[0] && g("Runtime error: The application has corrupted its heap memory area (address zero)!");
 				}
 			}
 			var Ba = /* @__PURE__ */ new Int16Array(1), Ca = new Int8Array(Ba.buffer);
@@ -321265,7 +321299,7 @@ var init_wasmoon_lua5_1 = __esmMin((() => {
 					return a ? -52 : 0;
 				},
 				_emscripten_throw_longjmp: () => {
-					throw Infinity;
+					throw 1e400;
 				},
 				_gmtime_js: function(a, b, c) {
 					a = Tb(a, b);
@@ -321332,13 +321366,13 @@ var init_wasmoon_lua5_1 = __esmMin((() => {
 					var b = ta.length;
 					a >>>= 0;
 					u(a > b);
-					if (2147483648 < a) return z(`Cannot enlarge memory, requested ${a} bytes, but the limit is 2147483648 bytes!`), !1;
+					if (0x80000000 < a) return z(`Cannot enlarge memory, requested ${a} bytes, but the limit is 2147483648 bytes!`), !1;
 					for (var c = 1; 4 >= c; c *= 2) {
 						var d = b * (1 + .2 / c);
-						d = Math.min(d, a + 100663296);
+						d = Math.min(d, a + 0x6000000);
 						var f = Math;
 						d = Math.max(a, d);
-						f = f.min.call(f, 2147483648, d + (65536 - d % 65536) % 65536);
+						f = f.min.call(f, 0x80000000, d + (65536 - d % 65536) % 65536);
 						a: {
 							d = f;
 							var h = ra.buffer, m = (d - h.byteLength + 65535) / 65536;
@@ -321963,8 +321997,8 @@ var init_wasmoon_lua5_1 = __esmMin((() => {
 					u(0 == (a & 3));
 					0 == a && (a += 4);
 					G[a >> 2] = 34821223;
-					G[a + 4 >> 2] = 2310721022;
-					G[0] = 1668509029;
+					G[a + 4 >> 2] = 0x89bacdfe;
+					G[0] = 0x63736d65;
 					if (e.preRun) for ("function" == typeof e.preRun && (e.preRun = [e.preRun]); e.preRun.length;) a = e.preRun.shift(), Da.unshift(a);
 					for (; 0 < Da.length;) Da.shift()(e);
 					if (!(0 < Ha)) {
@@ -325808,7 +325842,6 @@ var init_DBManager = __esmMin((() => {
 	init_PetIllustration();
 	init_PetAction();
 	init_ItemTable();
-	init_ItemPackages();
 	init_HatTable();
 	init_ShieldTable();
 	init_WeaponTable();
@@ -325838,7 +325871,6 @@ var init_DBManager = __esmMin((() => {
 	init_PetFriendlyState();
 	init_PetMessageConst();
 	init_MapTable();
-	init_SignboardMerge();
 	init_NetworkManager();
 	init_PacketStructure();
 	init_PacketVerManager();
@@ -326241,7 +326273,7 @@ var init_DBManager = __esmMin((() => {
 			return jobid >= 1001 && jobid <= 3999 || jobid >= 2e4 && jobid < 20834 || jobid >= 20852 && jobid < 22301 || jobid > 22313 && jobid < 22322;
 		}
 		static isPlayer(jobid) {
-			return jobid >= 0 && jobid < 45 || jobid >= 4001 && jobid <= 4361 || jobid == 4294967294;
+			return jobid >= 0 && jobid < 45 || jobid >= 4001 && jobid <= 4361 || jobid == 0xfffffffe;
 		}
 		static isDoram(jobid) {
 			return jobid >= 4217 && jobid <= 4220 || jobid === 4308 || jobid === 4315;
@@ -331847,7 +331879,7 @@ function walkTo(from_x, from_y, to_x, to_y, range, moveStartTime, moveEndTime, i
 	const hasCurrentPos = isFinite(curX) && isFinite(curY) && (curX !== 0 || curY !== 0);
 	const curCellX = Math.round(curX);
 	const curCellY = Math.round(curY);
-	const distFromStart = hasCurrentPos ? Math.hypot(curCellX - from_x, curCellY - from_y) : Infinity;
+	const distFromStart = hasCurrentPos ? Math.hypot(curCellX - from_x, curCellY - from_y) : 1e400;
 	if (distFromStart > 16 || !hasCurrentPos) {
 		this.position[0] = from_x;
 		this.position[1] = from_y;
@@ -332495,10 +332527,10 @@ function render$5(modelView, projection) {
 	this.animations.process();
 	this.walkProcess();
 	this.entitiesWalkProcess();
-	this.boundingRect.x1 = Infinity;
-	this.boundingRect.y1 = -Infinity;
-	this.boundingRect.x2 = -Infinity;
-	this.boundingRect.y2 = Infinity;
+	this.boundingRect.x1 = 1e400;
+	this.boundingRect.y1 = -1e400;
+	this.boundingRect.x2 = -1e400;
+	this.boundingRect.y2 = 1e400;
 	this.waterDepthAttachments = this._waterDepthAttachments || (this._waterDepthAttachments = []);
 	this.waterDepthAttachments.length = 0;
 	if (this.effectColor[3]) {
@@ -332764,8 +332796,9 @@ function calcAnimation(entity, act, type, tick) {
 * @param {Array} pos [x,y] where to render the sprite
 * @param {string} type
 * @param {boolean} isBlendModeOne
+* @param {number[]} [tint] RGB multiplier for ordinary actor layers
 */
-function renderLayer(layer, spr, pal, size, pos, type, isBlendModeOne) {
+function renderLayer(layer, spr, pal, size, pos, type, isBlendModeOne, tint) {
 	if (layer.index < 0) return;
 	SpriteRenderer.image.palette = null;
 	SpriteRenderer.sprite = spr.frames[layer.index];
@@ -332801,6 +332834,7 @@ function renderLayer(layer, spr, pal, size, pos, type, isBlendModeOne) {
 		SpriteRenderer.color[1] = layer.color[1] * this.effectColor[1];
 		SpriteRenderer.color[2] = layer.color[2] * this.effectColor[2];
 		SpriteRenderer.color[3] = layer.color[3] * this.effectColor[3];
+		if (tint && !isBlendModeOne) for (let i = 0; i < 3; i++) SpriteRenderer.color[i] *= tint[i];
 	} else {
 		SpriteRenderer.color[0] = layer.color[0];
 		SpriteRenderer.color[1] = layer.color[1];
@@ -332838,6 +332872,7 @@ var init_EntityRender = __esmMin((() => {
 	init_Client();
 	init_StatusState();
 	init_SpriteRenderer();
+	init_MapHooks();
 	init_Ground();
 	init_Altitude();
 	init_SessionStorage();
@@ -332941,7 +332976,7 @@ var init_EntityRender = __esmMin((() => {
 				}
 				return;
 			}
-			if (rect.x1 === Infinity || rect.x2 === -Infinity || rect.y1 === -Infinity || rect.y2 === Infinity) {
+			if (rect.x1 === 1e400 || rect.x2 === -1e400 || rect.y1 === -1e400 || rect.y2 === 1e400) {
 				rect.x1 = -25;
 				rect.x2 = 25;
 				rect.y1 = 45;
@@ -332998,6 +333033,7 @@ var init_EntityRender = __esmMin((() => {
 			SpriteRenderer.position.set(self.position);
 			this.attachments.renderBefore(Date.now());
 			SpriteRenderer.zIndex = 1;
+			self._actorColor = MapHooks_default.actorColor(self.position, self.objecttype, self === SessionStorage_default.Entity);
 			switch (self.objecttype) {
 				case Entity.TYPE_PC:
 				case Entity.TYPE_MERC:
@@ -333104,6 +333140,7 @@ var init_EntityRender = __esmMin((() => {
 						renderElement(self, self.files.body, "body", _position, true);
 					});
 			}
+			self._actorColor = null;
 			SpriteRenderer.zIndex = 1;
 		};
 	})();
@@ -333170,7 +333207,8 @@ var init_EntityRender = __esmMin((() => {
 			const isEXPLOSIONSPIRITS = entity.getOpt3(StatusState_default.Status.EXPLOSIONSPIRITS);
 			const isBERSERK = entity.getOpt3(StatusState_default.Status.BERSERK);
 			renderSecondBody(entity, layers, spr, pal, files, type, _position, entity.getOpt3(StatusState_default.Status.ASSUMPTIO) || !!entity._enableHalo, isENERGYCOAT || isBUNSIN || isHALLUCINATIONWALK || isQUICKEN || isOVERTHRUST || isEXPLOSIONSPIRITS || isBERSERK || !!entity._fastMoveTrail || !!entity._enableTrail, isBUNSIN ? 5 : isHALLUCINATIONWALK ? 3 : entity._blurType || 1);
-			for (let i = 0, count = layers.length; i < count; ++i) entity.renderLayer(layers[i], spr, pal, files.size, _position, type, isBlendModeOne);
+			const tint = type !== "shadow" && type !== "cartshadow" && type !== "weapon_trail" ? entity._actorColor : null;
+			for (let i = 0, count = layers.length; i < count; ++i) entity.renderLayer(layers[i], spr, pal, files.size, _position, type, isBlendModeOne, tint);
 			if (is_main && type === "body" && entity.waterDepthFrame === null) {
 				const frame = entity._waterDepthFrameBuffer || (entity._waterDepthFrameBuffer = { position: /* @__PURE__ */ new Int32Array(2) });
 				frame.layers = layers;
@@ -335181,7 +335219,7 @@ function intersect() {
 */
 function getClosestEntity(sourceEntity, type) {
 	let closestEntity = false;
-	let distance = Infinity;
+	let distance = 1e400;
 	const srcX = sourceEntity.position[0];
 	const srcY = sourceEntity.position[1];
 	const view_range = GraphicsSettings.performanceMode ? GraphicsSettings.viewArea : 20;
@@ -335192,7 +335230,7 @@ function getClosestEntity(sourceEntity, type) {
 			const dy = entity.position[1] - srcY;
 			const distSq = dx * dx + dy * dy;
 			if (distSq > viewRangeSq) return;
-			let dst = Infinity;
+			let dst = 1e400;
 			if (closestEntity) {
 				if (distSq < distance * distance) {
 					dst = getPathDistance(sourceEntity, entity);
@@ -335220,7 +335258,7 @@ function getClosestEntity(sourceEntity, type) {
 */
 function getLowestHpEntity(sourceEntity, type) {
 	let lowestHpEntity = null;
-	let lowestHp = Infinity;
+	let lowestHp = 1e400;
 	const srcX = sourceEntity.position[0];
 	const srcY = sourceEntity.position[1];
 	const view_range = GraphicsSettings.performanceMode ? GraphicsSettings.viewArea : 20;
@@ -335863,7 +335901,6 @@ var init_GUIComponent = __esmMin((() => {
 	init_UI();
 	init_SessionStorage();
 	init_Targa();
-	init_ClampToViewport();
 	init_UIScale();
 	init_WhenDrawn();
 	init_preload_helper();
@@ -337108,7 +337145,7 @@ function renderStatus(status, now) {
 		const tick = (end - now) / 1e3 | 0;
 		const seconds = tick % 60;
 		const minutes = tick / 60 | 0;
-		status.time.textContent = now >= end || end === Infinity ? "" : (minutes ? `${minutes} ${DB.getMessage(1807, "minute")} ` : "") + `${seconds} ${DB.getMessage(1808, "second")}`;
+		status.time.textContent = now >= end || end === 1e400 ? "" : (minutes ? `${minutes} ${DB.getMessage(1807, "minute")} ` : "") + `${seconds} ${DB.getMessage(1808, "second")}`;
 	}
 }
 /**
@@ -337208,7 +337245,7 @@ var init_StatusIcons = __esmMin((() => {
 		if (!(index in _status$1)) createElement(index);
 		_status$1[index].start = Renderer.tick;
 		_status$1[index].end = Renderer.tick + life;
-		if (life === 9999) _status$1[index].end = Infinity;
+		if (life === 9999) _status$1[index].end = 1e400;
 		_status$1[index].count = index >= MOD_ICON_FIRST && index <= MOD_ICON_LAST && val1 > 1 ? val1 : 0;
 		if (_status$1[index].img) {
 			if (TKM_ICON_OVERRIDE[index]) {
@@ -337974,7 +338011,6 @@ function moveCharacter(x, y, tileSize) {
 * Talk to NPC Button Function - MicromeX
 */
 function setupTalkToNpcButton() {
-	const root = MobileUI.getRoot();
 	function findNearestNpc() {
 		const player = SessionStorage_default.Entity;
 		if (!player) return null;
@@ -338000,7 +338036,7 @@ function setupTalkToNpcButton() {
 		talkPacket.NAID = nearestNpc.GID;
 		Network.sendPacket(talkPacket);
 	}
-	bindButton(root, "#talktonpcButton", (e) => {
+	bindButton(MobileUI.getRoot(), "#talktonpcButton", (e) => {
 		talkToNearestNpc();
 		stopPropagation$7(e);
 	});
@@ -341466,7 +341502,7 @@ var init_VendingShop = __esmMin((() => {
 				if (e.target.closest(".item")) onItemOut$8(root);
 			});
 			content.addEventListener("dragstart", (e) => {
-				if (e.target.closest(".item"));
+				e.target.closest(".item");
 			});
 			content.addEventListener("dragend", (e) => {
 				if (e.target.closest(".item")) onItemDragEnd$5();
@@ -343758,8 +343794,7 @@ function checkReformCriteria() {
 	availableMatList.innerHTML = "";
 	let availableMats = 0;
 	for (const reform of ReformInfo) {
-		const baseItemId = reform.BaseItemId;
-		const items = GetInventoryItemsById$2(baseItemId);
+		const items = GetInventoryItemsById$2(reform.BaseItemId);
 		for (const item of items) {
 			if (item.RefiningLevel < reform.NeedRefineMin || item.RefiningLevel > reform.NeedRefineMax) continue;
 			if (item.Options.filter((option) => option.index !== 0).length < reform.NeedOptionNumMin) continue;
@@ -344516,9 +344551,7 @@ function updateAvailableMatList$1(itemId, itemIndex, countChange, increase) {
 		if (item) {
 			const inventory_count = item.type === ItemType_default.WEAPON || item.type === ItemType_default.ARMOR ? 1 : item.count;
 			const sourceItem = LaphineUIState.sourceItems.find((si) => si.id === itemId);
-			const source_needcount = sourceItem.count;
-			const source_iconname = sourceItem.name;
-			onAddMaterialItem$1(item, inventory_count, source_needcount, source_iconname);
+			onAddMaterialItem$1(item, inventory_count, sourceItem.count, sourceItem.name);
 		}
 	}
 }
@@ -344938,8 +344971,7 @@ function populateAvailableUpgMatList() {
 			if (isValid) {
 				const it = DB.getItemInfo(targetItem.id);
 				if (!it) return;
-				const icon_name = it.identifiedResourceName;
-				onAddMaterialItem(inventoryItem, icon_name);
+				onAddMaterialItem(inventoryItem, it.identifiedResourceName);
 			}
 		});
 	});
@@ -345088,8 +345120,7 @@ function updateAvailableMatList(itemId, itemIndex, remove) {
 			if (targetItem) {
 				const it = DB.getItemInfo(targetItem.id);
 				if (!it) return;
-				const icon_name = it.identifiedResourceName;
-				onAddMaterialItem(item, icon_name);
+				onAddMaterialItem(item, it.identifiedResourceName);
 			}
 		}
 	}
@@ -347781,7 +347812,6 @@ var init_StatusProperty = __esmMin((() => {
 function uint32ToRGB(color) {
 	return `rgb(${color & 255},${color >> 8 & 255},${color >> 16 & 255})`;
 }
-var init_colors = __esmMin((() => {}));
 // src/Engine/MapEngine/Main.js
 /**
 * Move main player to the position specify
@@ -347938,7 +347968,7 @@ function onParameterChange$1(pkt) {
 				BasicInfoController.update("hp", SessionStorage_default.Entity.life.hp, SessionStorage_default.Entity.life.hp_max);
 				if (SessionStorage_default.hasParty) controller.updateMemberLife(SessionStorage_default.AID, SessionStorage_default.Entity.life.canvas, SessionStorage_default.Entity.life.hp, SessionStorage_default.Entity.life.hp_max);
 			}
-			if (SessionStorage_default.Entity.life.hp <= 25 / 100 * SessionStorage_default.Entity.life.hp_max) {
+			if (SessionStorage_default.Entity.life.hp <= .25 * SessionStorage_default.Entity.life.hp_max) {
 				if (SessionStorage_default.pet.friendly > 900 && (SessionStorage_default.pet.lastTalk || 0) + 1e4 < Date.now()) {
 					const hunger = DB.getPetHungryState(SessionStorage_default.pet.oldHungry);
 					const talk = DB.getPetTalkNumber(SessionStorage_default.pet.job, PetMessageConst_default.PM_DANGER, hunger);
@@ -348188,7 +348218,7 @@ function onParameterChange$1(pkt) {
 function onGlobalAnnounce(pkt) {
 	let color;
 	if (pkt.fontColor) color = "rgb(" + [
-		(pkt.fontColor & 16711680) >> 16,
+		(pkt.fontColor & 0xff0000) >> 16,
 		(pkt.fontColor & 65280) >> 8,
 		pkt.fontColor & 255
 	].join(",") + ")";
@@ -348437,7 +348467,6 @@ var init_Main = __esmMin((() => {
 	init_ChangeCart();
 	init_PartyFriends();
 	init_PetMessageConst();
-	init_colors();
 	init_BasicInfo();
 	init_SkillList();
 	init_WinStats();
@@ -348791,7 +348820,7 @@ function onMinimapMarker(pkt) {
 			Controller$5.addNpcMark(pkt.id, pkt.xPos, pkt.yPos, pkt.color, 15e3);
 			break;
 		case 1:
-			Controller$5.addNpcMark(pkt.id, pkt.xPos, pkt.yPos, pkt.color, Infinity);
+			Controller$5.addNpcMark(pkt.id, pkt.xPos, pkt.yPos, pkt.color, 1e400);
 			break;
 		case 2: Controller$5.removeNpcMark(pkt.id);
 	}
@@ -348807,7 +348836,7 @@ function onProgressBar(pkt) {
 		Network.sendPacket(_pkt);
 	};
 	const rgb = "rgb(" + [
-		(pkt.color & 16711680) >> 16,
+		(pkt.color & 0xff0000) >> 16,
 		(pkt.color & 65280) >> 8,
 		pkt.color & 255
 	].join(",") + ")";
@@ -350343,7 +350372,7 @@ function onEntityTalkColor(pkt) {
 	const color = "rgb(" + [
 		pkt.color & 255,
 		(pkt.color & 65280) >> 8,
-		(pkt.color & 16711680) >> 16
+		(pkt.color & 0xff0000) >> 16
 	].join(",") + ")";
 	pkt.msg = pkt.msg.replace(/\: \|\d{2}/, ": ");
 	const entity = EntityManager.get(pkt.accountID);
@@ -350447,7 +350476,7 @@ function onEntityQuestNotifyEffect(pkt) {
 	if (entity) attachQuestEffect(entity, hide ? QUEST_EFFECT_NONE : pkt.effect);
 	const color = hide ? void 0 : QuestMarkColors[pkt.color];
 	if (color === void 0) Controller$5.getUI().removeNpcMark(pkt.npcID);
-	else Controller$5.getUI().addNpcMark(pkt.npcID, pkt.xPos, pkt.yPos, color, Infinity);
+	else Controller$5.getUI().addNpcMark(pkt.npcID, pkt.xPos, pkt.yPos, color, 1e400);
 }
 /**
 * Draw a quest icon over an NPC's head, replacing the one it has
@@ -351464,7 +351493,7 @@ function onNotifyExp(pkt) {
 */
 function onMarkMvp(pkt) {
 	Controller$5.removeNpcMark("mvp");
-	if (pkt.infoType == 1) Controller$5.addNpcMark("mvp", pkt.xPos, pkt.yPos, 16711680, Infinity);
+	if (pkt.infoType == 1) Controller$5.addNpcMark("mvp", pkt.xPos, pkt.yPos, 0xff0000, 1e400);
 	if (pkt.infoType == 0) ChatBox_default.addText("Boss monster not found.", ChatBox_default.TYPE.ERROR, ChatBox_default.FILTER.PUBLIC_LOG);
 }
 /**
@@ -351794,7 +351823,7 @@ var init_Entity = __esmMin((() => {
 	questEffects = /* @__PURE__ */ new Map();
 	QUEST_EFFECT_NONE = 9999;
 	QuestMarkColors = {
-		1: 16776960,
+		1: 0xffff00,
 		2: 57706,
 		3: 8388736
 	};
@@ -357107,7 +357136,7 @@ function showCandidates(kind) {
 	for (const [key, info] of Object.entries(ItemTable_default)) {
 		if (!info.identifiedDisplayName || !info.identifiedDisplayName.toLocaleLowerCase().includes(query) && key !== query) continue;
 		const id = Number(key);
-		if (!Number.isInteger(id) || id <= 0 || id > 4294967295) continue;
+		if (!Number.isInteger(id) || id <= 0 || id > 0xffffffff) continue;
 		const button = document.createElement("button");
 		button.type = "button";
 		button.dataset.itemId = key;
@@ -357166,7 +357195,7 @@ var init_StoreSearch$1 = __esmMin((() => {
 				return;
 			}
 			const minPrice = Number(root.querySelector(".min-price").value), maxPrice = Number(root.querySelector(".max-price").value);
-			if (![minPrice, maxPrice].every((n) => Number.isInteger(n) && n >= 0 && n <= 4294967295)) {
+			if (![minPrice, maxPrice].every((n) => Number.isInteger(n) && n >= 0 && n <= 0xffffffff)) {
 				root.querySelector(".status").textContent = "Enter whole, nonnegative Zeny amounts.";
 				return;
 			}
@@ -357360,7 +357389,7 @@ function onMarker(pkt) {
 	if (!catalog || catalog.effect !== 0 || catalog.pending?.kind !== "click" || catalog.failed) return;
 	clearMarker();
 	if (pkt.x >= 0 && pkt.y >= 0) {
-		Controller$5.getUI()?.addNpcMark(marker, pkt.x, pkt.y, 16776960, Infinity);
+		Controller$5.getUI()?.addNpcMark(marker, pkt.x, pkt.y, 0xffff00, 1e400);
 		catalog.status = `Store marked at ${pkt.x}, ${pkt.y}.`;
 	} else catalog.status = "The store is not on this map.";
 	finishRequest();
@@ -357396,7 +357425,7 @@ function initializeStoreSearch() {
 			maxPrice,
 			...items,
 			...cards
-		].every((n) => Number.isInteger(n) && n >= 0 && n <= 4294967295)) return;
+		].every((n) => Number.isInteger(n) && n >= 0 && n <= 0xffffffff)) return;
 		retireRemoteShop();
 		clearMarker();
 		catalog.status = "";
@@ -358126,10 +358155,10 @@ var init_NpcStore = __esmMin((() => {
 			case NpcStore.Type.CASH_SHOP:
 				for (i = 0, count = items.length; i < count; ++i) {
 					if (!("index" in items[i])) items[i].index = i;
-					if (_type === NpcStore.Type.MARKETSHOP && typeof items[i].qty === "number" && items[i].qty !== 4294967295) {
+					if (_type === NpcStore.Type.MARKETSHOP && typeof items[i].qty === "number" && items[i].qty !== 0xffffffff) {
 						items[i].maxCount = items[i].qty;
-						items[i].count = items[i].qty === 0 ? 0 : Infinity;
-					} else items[i].count = items[i].count || Infinity;
+						items[i].count = items[i].qty === 0 ? 0 : 1e400;
+					} else items[i].count = items[i].count || 1e400;
 					items[i].IsIdentified = true;
 					out = Object.assign({}, items[i]);
 					out.count = 0;
@@ -358141,7 +358170,7 @@ var init_NpcStore = __esmMin((() => {
 			case NpcStore.Type.BUYING_STORE:
 				for (i = 0, count = items.length; i < count; ++i) {
 					if (!("index" in items[i])) items[i].index = i;
-					items[i].count = items[i].count || Infinity;
+					items[i].count = items[i].count || 1e400;
 					items[i].IsIdentified = true;
 					out = Object.assign({}, items[i]);
 					out.count = 0;
@@ -358165,7 +358194,7 @@ var init_NpcStore = __esmMin((() => {
 			case NpcStore.Type.BARTER_MARKET_EXTENDED:
 				for (i = 0, count = items.length; i < count; ++i) {
 					if (!("index" in items[i])) items[i].index = i;
-					items[i].count = items[i].count || Infinity;
+					items[i].count = items[i].count || 1e400;
 					items[i].IsIdentified = true;
 					out = Object.assign({}, items[i]);
 					out.count = 0;
@@ -365148,35 +365177,35 @@ var init_spark_md5_min = __esmMin((() => {
 			d = (d << 12 | d >>> 20) + a | 0;
 			c += (d & a | ~d & b) + k[2] + 606105819 | 0;
 			c = (c << 17 | c >>> 15) + d | 0;
-			b += (c & d | ~c & a) + k[3] - 1044525330 | 0;
+			b += (c & d | ~c & a) + k[3] - 0x3e423112 | 0;
 			b = (b << 22 | b >>> 10) + c | 0;
-			a += (b & c | ~b & d) + k[4] - 176418897 | 0;
+			a += (b & c | ~b & d) + k[4] - 0xa83f051 | 0;
 			a = (a << 7 | a >>> 25) + b | 0;
-			d += (a & b | ~a & c) + k[5] + 1200080426 | 0;
+			d += (a & b | ~a & c) + k[5] + 0x4787c62a | 0;
 			d = (d << 12 | d >>> 20) + a | 0;
-			c += (d & a | ~d & b) + k[6] - 1473231341 | 0;
+			c += (d & a | ~d & b) + k[6] - 0x57cfb9ed | 0;
 			c = (c << 17 | c >>> 15) + d | 0;
 			b += (c & d | ~c & a) + k[7] - 45705983 | 0;
 			b = (b << 22 | b >>> 10) + c | 0;
-			a += (b & c | ~b & d) + k[8] + 1770035416 | 0;
+			a += (b & c | ~b & d) + k[8] + 0x698098d8 | 0;
 			a = (a << 7 | a >>> 25) + b | 0;
-			d += (a & b | ~a & c) + k[9] - 1958414417 | 0;
+			d += (a & b | ~a & c) + k[9] - 0x74bb0851 | 0;
 			d = (d << 12 | d >>> 20) + a | 0;
 			c += (d & a | ~d & b) + k[10] - 42063 | 0;
 			c = (c << 17 | c >>> 15) + d | 0;
-			b += (c & d | ~c & a) + k[11] - 1990404162 | 0;
+			b += (c & d | ~c & a) + k[11] - 0x76a32842 | 0;
 			b = (b << 22 | b >>> 10) + c | 0;
-			a += (b & c | ~b & d) + k[12] + 1804603682 | 0;
+			a += (b & c | ~b & d) + k[12] + 0x6b901122 | 0;
 			a = (a << 7 | a >>> 25) + b | 0;
 			d += (a & b | ~a & c) + k[13] - 40341101 | 0;
 			d = (d << 12 | d >>> 20) + a | 0;
-			c += (d & a | ~d & b) + k[14] - 1502002290 | 0;
+			c += (d & a | ~d & b) + k[14] - 0x5986bc72 | 0;
 			c = (c << 17 | c >>> 15) + d | 0;
-			b += (c & d | ~c & a) + k[15] + 1236535329 | 0;
+			b += (c & d | ~c & a) + k[15] + 0x49b40821 | 0;
 			b = (b << 22 | b >>> 10) + c | 0;
-			a += (b & d | c & ~d) + k[1] - 165796510 | 0;
+			a += (b & d | c & ~d) + k[1] - 0x9e1da9e | 0;
 			a = (a << 5 | a >>> 27) + b | 0;
-			d += (a & c | b & ~c) + k[6] - 1069501632 | 0;
+			d += (a & c | b & ~c) + k[6] - 0x3fbf4cc0 | 0;
 			d = (d << 9 | d >>> 23) + a | 0;
 			c += (d & b | a & ~b) + k[11] + 643717713 | 0;
 			c = (c << 14 | c >>> 18) + d | 0;
@@ -365192,35 +365221,35 @@ var init_spark_md5_min = __esmMin((() => {
 			b = (b << 20 | b >>> 12) + c | 0;
 			a += (b & d | c & ~d) + k[9] + 568446438 | 0;
 			a = (a << 5 | a >>> 27) + b | 0;
-			d += (a & c | b & ~c) + k[14] - 1019803690 | 0;
+			d += (a & c | b & ~c) + k[14] - 0x3cc8f82a | 0;
 			d = (d << 9 | d >>> 23) + a | 0;
-			c += (d & b | a & ~b) + k[3] - 187363961 | 0;
+			c += (d & b | a & ~b) + k[3] - 0xb2af279 | 0;
 			c = (c << 14 | c >>> 18) + d | 0;
-			b += (c & a | d & ~a) + k[8] + 1163531501 | 0;
+			b += (c & a | d & ~a) + k[8] + 0x455a14ed | 0;
 			b = (b << 20 | b >>> 12) + c | 0;
-			a += (b & d | c & ~d) + k[13] - 1444681467 | 0;
+			a += (b & d | c & ~d) + k[13] - 0x561c16fb | 0;
 			a = (a << 5 | a >>> 27) + b | 0;
 			d += (a & c | b & ~c) + k[2] - 51403784 | 0;
 			d = (d << 9 | d >>> 23) + a | 0;
-			c += (d & b | a & ~b) + k[7] + 1735328473 | 0;
+			c += (d & b | a & ~b) + k[7] + 0x676f02d9 | 0;
 			c = (c << 14 | c >>> 18) + d | 0;
-			b += (c & a | d & ~a) + k[12] - 1926607734 | 0;
+			b += (c & a | d & ~a) + k[12] - 0x72d5b376 | 0;
 			b = (b << 20 | b >>> 12) + c | 0;
 			a += (b ^ c ^ d) + k[5] - 378558 | 0;
 			a = (a << 4 | a >>> 28) + b | 0;
-			d += (a ^ b ^ c) + k[8] - 2022574463 | 0;
+			d += (a ^ b ^ c) + k[8] - 0x788e097f | 0;
 			d = (d << 11 | d >>> 21) + a | 0;
-			c += (d ^ a ^ b) + k[11] + 1839030562 | 0;
+			c += (d ^ a ^ b) + k[11] + 0x6d9d6122 | 0;
 			c = (c << 16 | c >>> 16) + d | 0;
 			b += (c ^ d ^ a) + k[14] - 35309556 | 0;
 			b = (b << 23 | b >>> 9) + c | 0;
-			a += (b ^ c ^ d) + k[1] - 1530992060 | 0;
+			a += (b ^ c ^ d) + k[1] - 0x5b4115bc | 0;
 			a = (a << 4 | a >>> 28) + b | 0;
-			d += (a ^ b ^ c) + k[4] + 1272893353 | 0;
+			d += (a ^ b ^ c) + k[4] + 0x4bdecfa9 | 0;
 			d = (d << 11 | d >>> 21) + a | 0;
-			c += (d ^ a ^ b) + k[7] - 155497632 | 0;
+			c += (d ^ a ^ b) + k[7] - 0x944b4a0 | 0;
 			c = (c << 16 | c >>> 16) + d | 0;
-			b += (c ^ d ^ a) + k[10] - 1094730640 | 0;
+			b += (c ^ d ^ a) + k[10] - 0x41404390 | 0;
 			b = (b << 23 | b >>> 9) + c | 0;
 			a += (b ^ c ^ d) + k[13] + 681279174 | 0;
 			a = (a << 4 | a >>> 28) + b | 0;
@@ -365238,33 +365267,33 @@ var init_spark_md5_min = __esmMin((() => {
 			c = (c << 16 | c >>> 16) + d | 0;
 			b += (c ^ d ^ a) + k[2] - 995338651 | 0;
 			b = (b << 23 | b >>> 9) + c | 0;
-			a += (c ^ (b | ~d)) + k[0] - 198630844 | 0;
+			a += (c ^ (b | ~d)) + k[0] - 0xbd6ddbc | 0;
 			a = (a << 6 | a >>> 26) + b | 0;
-			d += (b ^ (a | ~c)) + k[7] + 1126891415 | 0;
+			d += (b ^ (a | ~c)) + k[7] + 0x432aff97 | 0;
 			d = (d << 10 | d >>> 22) + a | 0;
-			c += (a ^ (d | ~b)) + k[14] - 1416354905 | 0;
+			c += (a ^ (d | ~b)) + k[14] - 0x546bdc59 | 0;
 			c = (c << 15 | c >>> 17) + d | 0;
 			b += (d ^ (c | ~a)) + k[5] - 57434055 | 0;
 			b = (b << 21 | b >>> 11) + c | 0;
-			a += (c ^ (b | ~d)) + k[12] + 1700485571 | 0;
+			a += (c ^ (b | ~d)) + k[12] + 0x655b59c3 | 0;
 			a = (a << 6 | a >>> 26) + b | 0;
-			d += (b ^ (a | ~c)) + k[3] - 1894986606 | 0;
+			d += (b ^ (a | ~c)) + k[3] - 0x70f3336e | 0;
 			d = (d << 10 | d >>> 22) + a | 0;
 			c += (a ^ (d | ~b)) + k[10] - 1051523 | 0;
 			c = (c << 15 | c >>> 17) + d | 0;
-			b += (d ^ (c | ~a)) + k[1] - 2054922799 | 0;
+			b += (d ^ (c | ~a)) + k[1] - 0x7a7ba22f | 0;
 			b = (b << 21 | b >>> 11) + c | 0;
-			a += (c ^ (b | ~d)) + k[8] + 1873313359 | 0;
+			a += (c ^ (b | ~d)) + k[8] + 0x6fa87e4f | 0;
 			a = (a << 6 | a >>> 26) + b | 0;
 			d += (b ^ (a | ~c)) + k[15] - 30611744 | 0;
 			d = (d << 10 | d >>> 22) + a | 0;
-			c += (a ^ (d | ~b)) + k[6] - 1560198380 | 0;
+			c += (a ^ (d | ~b)) + k[6] - 0x5cfebcec | 0;
 			c = (c << 15 | c >>> 17) + d | 0;
-			b += (d ^ (c | ~a)) + k[13] + 1309151649 | 0;
+			b += (d ^ (c | ~a)) + k[13] + 0x4e0811a1 | 0;
 			b = (b << 21 | b >>> 11) + c | 0;
-			a += (c ^ (b | ~d)) + k[4] - 145523070 | 0;
+			a += (c ^ (b | ~d)) + k[4] - 0x8ac817e | 0;
 			a = (a << 6 | a >>> 26) + b | 0;
-			d += (b ^ (a | ~c)) + k[11] - 1120210379 | 0;
+			d += (b ^ (a | ~c)) + k[11] - 0x42c50dcb | 0;
 			d = (d << 10 | d >>> 22) + a | 0;
 			c += (a ^ (d | ~b)) + k[2] + 718787259 | 0;
 			c = (c << 15 | c >>> 17) + d | 0;
@@ -365287,9 +365316,9 @@ var init_spark_md5_min = __esmMin((() => {
 		}
 		function md51(s) {
 			var n = s.length, state = [
-				1732584193,
+				0x67452301,
 				-271733879,
-				-1732584194,
+				-0x67452302,
 				271733878
 			], i = 64, length, tail, tmp, lo, hi;
 			for (; i <= n; i += 64) md5cycle(state, md5blk(s.substring(i - 64, i)));
@@ -365330,9 +365359,9 @@ var init_spark_md5_min = __esmMin((() => {
 		}
 		function md51_array(a) {
 			var n = a.length, state = [
-				1732584193,
+				0x67452301,
 				-271733879,
-				-1732584194,
+				-0x67452302,
 				271733878
 			], i = 64, length, tail, tmp, lo, hi;
 			for (; i <= n; i += 64) md5cycle(state, md5blk_array(a.subarray(i - 64, i)));
@@ -365381,7 +365410,7 @@ var init_spark_md5_min = __esmMin((() => {
 			for (; i < x.length; i += 1) x[i] = rhex(x[i]);
 			return x.join("");
 		}
-		if (hex(md51("hello")) !== "5d41402abc4b2a76b9719d911017c592");
+		hex(md51("hello"));
 		if (typeof ArrayBuffer !== "undefined" && !ArrayBuffer.prototype.slice) (function() {
 			function clamp(val, length) {
 				val = val | 0 || 0;
@@ -365468,9 +365497,9 @@ var init_spark_md5_min = __esmMin((() => {
 			this._buff = "";
 			this._length = 0;
 			this._hash = [
-				1732584193,
+				0x67452301,
 				-271733879,
-				-1732584194,
+				-0x67452302,
 				271733878
 			];
 			return this;
@@ -365555,9 +365584,9 @@ var init_spark_md5_min = __esmMin((() => {
 			this._buff = /* @__PURE__ */ new Uint8Array(0);
 			this._length = 0;
 			this._hash = [
-				1732584193,
+				0x67452301,
 				-271733879,
-				-1732584194,
+				-0x67452302,
 				271733878
 			];
 			return this;
@@ -368801,8 +368830,8 @@ var init_ReplayParser = __esmMin((() => {
 					aid: petAid,
 					name,
 					szName: name,
-					view: viewRaw === 4294967295 ? -1 : viewRaw,
-					job: viewRaw === 4294967295 ? -1 : viewRaw,
+					view: viewRaw === 0xffffffff ? -1 : viewRaw,
+					job: viewRaw === 0xffffffff ? -1 : viewRaw,
 					level,
 					nLevel: level,
 					hunger,
@@ -371909,7 +371938,7 @@ var init_Intro = __esmMin((() => {
 		FileSystem_default.getSize((used) => {
 			if (!used) return;
 			let msg = "";
-			if (used > 1073741824) msg = (used / 1024 / 1024 / 1024).toFixed(2) + " GiB saved";
+			if (used > 0x40000000) msg = (used / 1024 / 1024 / 1024).toFixed(2) + " GiB saved";
 			else if (used > 1048576) msg = (used / 1024 / 1024).toFixed(2) + " MiB saved";
 			else msg = (used / 1024).toFixed(2) + " KiB saved";
 			const msgEl = root.querySelector(".msg");
@@ -372317,7 +372346,6 @@ var init_UIManager = __esmMin((() => {
 	init_Common$1();
 	init_UIVersionManager();
 	init_KeyEventHandler();
-	init_ClampToViewport();
 	init_preload_helper();
 	(function injectCommonCSS() {
 		let style = document.querySelector("style[data-common]");
