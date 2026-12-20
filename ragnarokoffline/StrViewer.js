@@ -213692,6 +213692,211 @@ var init_Ground = __esmMin((() => {
 		textures
 	};
 }));
+// src/Renderer/ActorShadows.js
+function directional(toward, strength = 1) {
+	if (!vector(toward) || toward[1] >= 0 || !unit(strength)) return null;
+	return {
+		toward: Array.from(toward),
+		strength
+	};
+}
+function environmentColor(light) {
+	const env = vector(light?.env) ? light.env : null;
+	const ambient = vector(light?.ambient) ? light.ambient : null;
+	const clamp = (v) => Math.max(0, Math.min(1, v));
+	return [
+		0,
+		1,
+		2
+	].map((i) => {
+		const sky = clamp(env?.[i] ?? 1);
+		return ambient ? clamp(ambient[i]) * sky : env ? sky : 0;
+	});
+}
+function defaults(light, points = []) {
+	return {
+		mode: "classic",
+		color: environmentColor(light),
+		opacity: .6,
+		length: 1,
+		directional: directional(light?.direction),
+		maxShadows: 1,
+		points
+	};
+}
+function override(base, value) {
+	if (!value || typeof value !== "object") return base;
+	const { mode, color, opacity, length, maxShadows, directional: sun, points } = value;
+	const next = { ...base };
+	if ([
+		"projected",
+		"classic",
+		"off"
+	].includes(mode)) next.mode = mode;
+	if (vector(color) && Array.from(color).every(unit)) next.color = Array.from(color);
+	if (unit(opacity)) next.opacity = opacity;
+	if (Number.isFinite(length) && length > 0 && length <= 4) next.length = length;
+	if (Number.isInteger(maxShadows) && maxShadows >= 1 && maxShadows <= 3) next.maxShadows = maxShadows;
+	if (sun === null) next.directional = null;
+	else if (sun) next.directional = directional(sun.toward, sun.strength) ?? base.directional;
+	if (Array.isArray(points) && points.length <= 16) {
+		const valid = [];
+		for (const point of points) {
+			const { world, radius, strength = 1 } = point ?? {};
+			if (!vector(world) || !Number.isFinite(radius) || radius <= 0 || !unit(strength)) return next;
+			valid.push({
+				world: Array.from(world),
+				radius,
+				strength
+			});
+		}
+		next.points = valid;
+	}
+	return next;
+}
+function select$1(settings, position, altitude, prior) {
+	const candidates = [];
+	function add(source, x, z, h, strength) {
+		if (!(strength > 0 && h > 0)) return;
+		const distance = Math.hypot(x, z);
+		if (distance <= .04 * h) return;
+		const weight = Math.min(1, (distance / h - .04) / .21);
+		const incumbent = prior.findIndex((old) => !old.leaving && sameSource(source, old.source));
+		const score = strength * weight;
+		const rank = score * (incumbent === 0 ? 1.1 : incumbent > 0 ? 1.05 : 1);
+		const scale = -Math.min(settings.length / h, 2.5 / distance);
+		candidates.push({
+			source,
+			dx: x * scale,
+			dz: z * scale,
+			ux: x / distance,
+			uz: z / distance,
+			score,
+			rank,
+			strength
+		});
+	}
+	const sun = settings.directional;
+	if (sun) add(null, sun.toward[0], sun.toward[2], -sun.toward[1], sun.strength);
+	for (const point of settings.points) {
+		const h = -altitude - point.world[1];
+		if (h <= 0 || h >= point.radius) continue;
+		const x = point.world[0] - (position[0] + .5);
+		const z = point.world[2] - (position[1] + .5);
+		const power = point.strength * (1 - (x * x + h * h + z * z) / (point.radius * point.radius));
+		add(point.world, x, z, h, power);
+	}
+	candidates.sort((a, b) => b.rank - a.rank);
+	const selected = [];
+	let total = 0;
+	for (const item of candidates) {
+		if (item.score < candidates[0].score * .2 || selected.some((other) => sameDirection(item, other))) continue;
+		const weight = selected.length ? Math.min(1, (item.score / candidates[0].score - .2) * 5) : 1;
+		item.opacity = settings.opacity * item.strength * weight;
+		total += weight;
+		selected.push(item);
+		if (selected.length === settings.maxShadows) break;
+	}
+	for (const item of selected) item.opacity /= Math.sqrt(total);
+	return selected;
+}
+function ease(t) {
+	return t * t * (3 - 2 * t);
+}
+function blend(selected, prior, tick, limit) {
+	const entering = [];
+	for (const item of selected) {
+		const index = prior.findIndex((old) => sameDirection(old, item));
+		if (index < 0) {
+			entering.push(item);
+			continue;
+		}
+		const old = prior.splice(index, 1)[0];
+		item.start = old.start;
+		item.swap = old.swap;
+		const follow = 1 - Math.exp(-(tick - old.tick) / 55);
+		if (old.start === void 0) item.opacity = old.opacity + (item.opacity - old.opacity) * follow;
+		if (!sameSource(item.source, old.source) || old.tracking) {
+			item.dx = old.dx + (item.dx - old.dx) * follow;
+			item.dz = old.dz + (item.dz - old.dz) * follow;
+			item.tracking = true;
+		}
+	}
+	for (const item of entering) {
+		item.start = tick;
+		if (prior.length > limit - selected.length) {
+			const old = prior.shift();
+			const draw = old.outgoing ?? old;
+			item.swap = {
+				dx: draw.dx,
+				dz: draw.dz,
+				opacity: draw.opacity
+			};
+		}
+	}
+	for (const item of selected) {
+		if (item.start === void 0) continue;
+		const t = (tick - item.start) / FADE_MS;
+		if (t >= 1) {
+			item.start = void 0;
+			item.swap = void 0;
+			continue;
+		}
+		if (item.swap && t < .5) {
+			item.outgoing = {
+				...item.swap,
+				opacity: item.swap.opacity * (1 - ease(t * 2))
+			};
+			item.opacity = 0;
+		} else item.opacity *= ease(item.swap ? t * 2 - 1 : t);
+	}
+	for (const old of prior) {
+		if (selected.length >= limit) break;
+		const leaving = old.leaving ?? {
+			start: tick,
+			opacity: old.opacity
+		};
+		const t = (tick - leaving.start) / FADE_MS;
+		if (t < 1 && leaving.opacity > 0 && !selected.some((item) => sameDirection(item, old))) selected.push({
+			ux: old.ux,
+			uz: old.uz,
+			dx: old.dx,
+			dz: old.dz,
+			leaving,
+			opacity: leaving.opacity * (1 - ease(t))
+		});
+	}
+}
+function project$1(settings, position, altitude, cell, previous) {
+	const { tick, color, maxShadows } = settings;
+	const prior = [];
+	if (previous && tick >= previous.tick && tick - previous.tick < 300) for (let old = previous; old; old = old.next) prior.push(old);
+	const selected = select$1(settings, position, altitude, prior);
+	if (!selected.length) return null;
+	if (prior.length) blend(selected, prior, tick, maxShadows);
+	for (let i = 0; i < selected.length; i++) {
+		selected[i].tick = tick;
+		if (i) selected[i - 1].next = selected[i];
+	}
+	const u = position[0] + .5 - Math.floor(position[0] + .5);
+	const v = position[1] + .5 - Math.floor(position[1] + .5);
+	const twist = cell[3] - cell[2] - cell[1] + cell[0];
+	return Object.assign(selected[0], {
+		altitude,
+		lift: position[2] - altitude,
+		slopeX: cell[1] - cell[0] + twist * v,
+		slopeZ: cell[2] - cell[0] + twist * u,
+		color
+	});
+}
+var unit, vector, FADE_MS, sameDirection, sameSource;
+var init_ActorShadows = __esmMin((() => {
+	unit = (n) => Number.isFinite(n) && n >= 0 && n <= 1;
+	vector = (v) => (Array.isArray(v) || ArrayBuffer.isView(v)) && v.length === 3 && Number.isFinite(v[0]) && Number.isFinite(v[1]) && Number.isFinite(v[2]);
+	FADE_MS = 200;
+	sameDirection = (a, b) => a.ux * b.ux + a.uz * b.uz > .94;
+	sameSource = (a, b) => a === b || a && b && a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
+}));
 // src/Renderer/MapHooks.js
 function fail$1(hook, what, error) {
 	console.error(`[MapHooks] ${hook.name || "a hook"} failed in ${what}, and is switched off:`, error);
@@ -213710,6 +213915,7 @@ function remove$1(hook) {
 	if (index < 0) return;
 	_hooks$1.splice(index, 1);
 	_actorHooks = _hooks$1.filter((entry) => typeof entry.actorColor === "function");
+	_shadowHooks = _hooks$1.filter((entry) => typeof entry.actorShadows === "function");
 	if (_map$1 && typeof hook.free === "function") try {
 		hook.free(_gl$6);
 	} catch (error) {
@@ -213724,6 +213930,7 @@ function register$1(hook) {
 	if (!hook || typeof hook !== "object") throw new Error("MapHooks.register takes an object");
 	_hooks$1.push(hook);
 	if (typeof hook.actorColor === "function") _actorHooks = _actorHooks.concat(hook);
+	if (typeof hook.actorShadows === "function") _shadowHooks = _shadowHooks.concat(hook);
 	if (_map$1 && typeof hook.init === "function") call(hook, "init", _gl$6, _map$1);
 	return () => remove$1(hook);
 }
@@ -213823,10 +214030,22 @@ function actorColor(position, objecttype, isSelf) {
 	}
 	return result;
 }
-var _hooks$1, _actorHooks, _gl$6, _map$1, _lit, _litFor, _litView, MapHooks_default;
+function actorShadows(mapLight, points) {
+	if (!_shadowHooks.length) return null;
+	let settings = defaults(mapLight, points);
+	for (const hook of _shadowHooks) try {
+		settings = override(settings, hook.actorShadows());
+	} catch (error) {
+		fail$1(hook, "actorShadows", error);
+	}
+	return settings;
+}
+var _hooks$1, _actorHooks, _shadowHooks, _gl$6, _map$1, _lit, _litFor, _litView, MapHooks_default;
 var init_MapHooks = __esmMin((() => {
+	init_ActorShadows();
 	_hooks$1 = [];
 	_actorHooks = [];
+	_shadowHooks = [];
 	_gl$6 = null;
 	_map$1 = null;
 	_lit = {
@@ -213837,6 +214056,7 @@ var init_MapHooks = __esmMin((() => {
 	_litFor = null;
 	_litView = null;
 	MapHooks_default = {
+		actorShadows,
 		register: register$1,
 		mapReady,
 		mapFree,
@@ -214194,14 +214414,50 @@ var init_SpriteAtlas = __esmMin((() => {
 // src/Renderer/SpriteBatch.vs?raw
 var SpriteBatch_default$1;
 var init_SpriteBatch$2 = __esmMin((() => {
-	SpriteBatch_default$1 = "#version 300 es\r\nprecision highp float;\r\n\r\n// The quad, shared by every sprite\r\nin vec2 aPosition;\r\nin vec2 aTextureCoord;\r\n\r\n// One sprite per instance; see SpriteBatch.js for how these are packed\r\nin vec4 aPositionZIndex;  // xyz world position, w zIndex\r\nin vec4 aOffsetSize;      // xy offset, zw size (both in world units)\r\nin vec4 aColor;\r\nin vec4 aUV;              // xy top-left, zw bottom-right, in the texture\r\nin vec4 aAngleDepthShadowCap; // angle (degrees), depth, shadow, full plane depth (0/1)\r\nin vec3 aSource;          // where the pixels are, atlas layer, palette row (see SpriteBatch.js)\r\n\r\nout vec2 vTextureCoord;\r\nout float vBillboardZ;     // depth candidates, see SpriteRenderer.vs\r\nout float vPlaneZ;\r\nflat out vec4 vUV;\r\nflat out vec4 vColor;\r\nflat out float vShadow;\r\nflat out vec3 vSource;    // source, atlas layer, palette row\r\n\r\nuniform mat4 uModelViewMat;\r\nuniform mat4 uViewModelMat;\r\nuniform mat4 uProjectionMat;\r\n\r\nuniform float uCameraZoom;\r\nuniform bool  uDisableDepthCorrection;\r\n\r\n// The same as SpriteRenderer.vs, with the per-sprite uniforms read from the instance.\r\nmat4 Project( mat4 mat, vec3 pos) {\r\n\r\n    // xyz = x(-z)y + middle of cell (0.5)\r\n    float x =  pos.x + 0.5;\r\n    float y = -pos.z;\r\n    float z =  pos.y + 0.5;\r\n\r\n    // Matrix translation\r\n    mat[3].x += mat[0].x * x + mat[1].x * y + mat[2].x * z;\r\n    mat[3].y += mat[0].y * x + mat[1].y * y + mat[2].y * z;\r\n    mat[3].z += (mat[0].z * x + mat[1].z * y + mat[2].z * z);\r\n    mat[3].w += mat[0].w * x + mat[1].w * y + mat[2].w * z;\r\n\r\n    // Spherical billboard\r\n    mat[0].xyz = vec3( 1.0, 0.0, 0.0 );\r\n    mat[1].xyz = vec3( 0.0, 1.0, 0.0 );\r\n    mat[2].xyz = vec3( 0.0, 0.0, 1.0 );\r\n\r\n    return mat;\r\n}\r\n\r\nvec3 getCameraPosition() {\r\n    return (uViewModelMat * vec4(0.0, 0.0, 0.0, 1.0)).xyz;\r\n}\r\n\r\nvec3 getCameraForward() {\r\n    return normalize((uViewModelMat * vec4(0.0, 0.0, -1.0, 0.0)).xyz);\r\n}\r\n\r\nvoid main(void) {\r\n    // Rotation, as mat4.rotateZ(-angle) in SpriteRenderer.js\r\n    float angle = -aAngleDepthShadowCap.x / 180.0 * 3.14159265358979;\r\n    float c = cos(angle);\r\n    float s = sin(angle);\r\n    vec2 scaled = aPosition * aOffsetSize.zw;\r\n    vec4 position = vec4( c * scaled.x - s * scaled.y, s * scaled.x + c * scaled.y, 0.0, 1.0 );\r\n    position.x   += aOffsetSize.x;\r\n    position.y   -= aOffsetSize.y + 0.5;\r\n\r\n    mat4 modelView = Project(uModelViewMat, aPositionZIndex.xyz);\r\n    vec4 viewPosition = modelView * position;\r\n    vec4 viewCenter   = modelView * vec4( 0.0, 0.0, 0.0, 1.0 );\r\n\r\n    gl_Position = uProjectionMat * viewPosition;\r\n\r\n    float billboardZ = gl_Position.z;\r\n    float planeZ     = billboardZ;\r\n\r\n    vec3 cameraPos     = getCameraPosition();\r\n    vec3 cameraForward = getCameraForward();\r\n\r\n    if (!uDisableDepthCorrection) {\r\n        // See SpriteRenderer.vs\r\n        vec3 planePoint = (uViewModelMat * viewCenter).xyz;\r\n        vec3 planeNormal = normalize(vec3(cameraForward.x, 0.0, cameraForward.z));\r\n        if (length(planeNormal) < 0.000001) {\r\n            planeNormal = cameraForward;\r\n        }\r\n\r\n        vec3 worldVertex = (uViewModelMat * viewPosition).xyz;\r\n        vec3 rayDir      = normalize(worldVertex - cameraPos);\r\n        float denom      = max(dot(planeNormal, rayDir), 0.000001);\r\n        float dist       = dot(planePoint - cameraPos, planeNormal) / denom;\r\n\r\n        vec4 planeClip       = uProjectionMat * (uModelViewMat * vec4(cameraPos + rayDir * dist, 1.0));\r\n        float correctedZBase = planeClip.z * (gl_Position.w / max(planeClip.w, 0.000001));\r\n\r\n        planeZ = correctedZBase;\r\n        if (aAngleDepthShadowCap.w > 0.5) {\r\n            billboardZ = planeZ;\r\n        }\r\n    }\r\n\r\n    // Min of both taken per fragment, see docs/reference/renderer/sprite-depth.md\r\n    float zOffset = (aPositionZIndex.w * 0.01 + aAngleDepthShadowCap.y) / max(uCameraZoom, 1.0);\r\n    vBillboardZ   = billboardZ - zOffset;\r\n    vPlaneZ       = planeZ - zOffset;\r\n    gl_Position.z = min(vBillboardZ, vPlaneZ);\r\n\r\n    vTextureCoord = aTextureCoord;\r\n    vUV     = aUV;\r\n    vColor  = aColor;\r\n    vShadow = aAngleDepthShadowCap.z;\r\n    vSource = aSource;\r\n}";
+	SpriteBatch_default$1 = "#version 300 es\r\nprecision highp float;\r\n\r\n// The quad, shared by every sprite\r\nin vec2 aPosition;\r\nin vec2 aTextureCoord;\r\n\r\n// One sprite per instance; see SpriteBatch.js for how these are packed\r\nin vec4 aPositionZIndex;  // xyz world position, w zIndex\r\nin vec4 aOffsetSize;      // xy offset, zw size (both in world units)\r\nin vec4 aColor;\r\nin vec4 aUV;              // xy top-left, zw bottom-right, in the texture\r\nin vec4 aAngleDepthShadowCap; // angle (degrees), depth, shadow, full plane depth (0/1)\r\nin vec4 aSource;          // where the pixels are, atlas layer, palette row (see SpriteBatch.js)\r\n\r\nout vec2 vTextureCoord;\r\nout vec3 vPenumbra;\r\nout float vBillboardZ;     // depth candidates, see SpriteRenderer.vs\r\nout float vPlaneZ;\r\nflat out vec4 vUV;\r\nflat out vec4 vColor;\r\nflat out float vShadow;\r\nflat out vec3 vSource;    // source, atlas layer, palette row\r\n\r\nuniform mat4 uModelViewMat;\r\nuniform mat4 uViewModelMat;\r\nuniform mat4 uProjectionMat;\r\n\r\nuniform sampler2D uTerrain;\r\nuniform bool uHasTerrain;\r\nuniform sampler2D uWalk;\r\nuniform bool uHasWalk;\r\n\r\n// Same 0-3 diagonal as Loaders/Ground.js. A tile spans two walk cells.\r\nfloat surface(vec2 p) {\r\n    vec2 grid = clamp(p * 0.5, vec2(0.0), vec2(textureSize(uTerrain,0)) - 0.001);\r\n    vec4 h = texelFetch(uTerrain, ivec2(grid), 0);\r\n    vec2 f = fract(grid);\r\n    return h.x * (1.0-max(f.x,f.y)) + h.w * min(f.x,f.y)\r\n        + h.y * max(f.x-f.y,0.0) + h.z * max(f.y-f.x,0.0);\r\n}\r\n\r\nuniform float uCameraZoom;\r\nuniform bool  uDisableDepthCorrection;\r\n\r\n// The same as SpriteRenderer.vs, with the per-sprite uniforms read from the instance.\r\nmat4 Project( mat4 mat, vec3 pos) {\r\n\r\n    // xyz = x(-z)y + middle of cell (0.5)\r\n    float x =  pos.x + 0.5;\r\n    float y = -pos.z;\r\n    float z =  pos.y + 0.5;\r\n\r\n    // Matrix translation\r\n    mat[3].x += mat[0].x * x + mat[1].x * y + mat[2].x * z;\r\n    mat[3].y += mat[0].y * x + mat[1].y * y + mat[2].y * z;\r\n    mat[3].z += (mat[0].z * x + mat[1].z * y + mat[2].z * z);\r\n    mat[3].w += mat[0].w * x + mat[1].w * y + mat[2].w * z;\r\n\r\n    // Spherical billboard\r\n    mat[0].xyz = vec3( 1.0, 0.0, 0.0 );\r\n    mat[1].xyz = vec3( 0.0, 1.0, 0.0 );\r\n    mat[2].xyz = vec3( 0.0, 0.0, 1.0 );\r\n\r\n    return mat;\r\n}\r\n\r\nvec3 getCameraPosition() {\r\n    return (uViewModelMat * vec4(0.0, 0.0, 0.0, 1.0)).xyz;\r\n}\r\n\r\nvec3 getCameraForward() {\r\n    return normalize((uViewModelMat * vec4(0.0, 0.0, -1.0, 0.0)).xyz);\r\n}\r\n\r\nvoid main(void) {\r\n    // Rotation, as mat4.rotateZ(-angle) in SpriteRenderer.js\r\n    float angle = -aAngleDepthShadowCap.x / 180.0 * 3.14159265358979;\r\n    float c = cos(angle);\r\n    float s = sin(angle);\r\n    bool projected = aAngleDepthShadowCap.w < 0.0;\r\n    // Keep room for the filter beyond the silhouette's texture rectangle.\r\n    vec2 padding = projected ? min(vec2(0.25), 0.085 / max(abs(aOffsetSize.zw), vec2(0.001))) : vec2(0.0);\r\n    vec2 scaled = aPosition * (1.0 + 2.0 * padding) * aOffsetSize.zw;\r\n    vec4 position = vec4( c * scaled.x - s * scaled.y, s * scaled.x + c * scaled.y, 0.0, 1.0 );\r\n    position.x   += aOffsetSize.x;\r\n    position.y   -= aOffsetSize.y + 0.5;\r\n\r\n    vTextureCoord = mix(-padding, 1.0 + padding, aTextureCoord);\r\n    vPenumbra = vec3(0.0);\r\n    vUV = aUV;\r\n    vColor = aColor;\r\n    vSource = aSource.xyz;\r\n\r\n    if (projected) {\r\n        // Keep its width across the light, even when viewed down the cast direction.\r\n        vec2 run = vec2(aPositionZIndex.w, aAngleDepthShadowCap.y);\r\n        vec2 slope = vec2(aAngleDepthShadowCap.z, aSource.w);\r\n        vec2 across = normalize(vec2(-run.y, run.x)) * position.x;\r\n        float travel = (position.y + dot(slope, across)) / max(0.35, 1.0 - dot(slope, run));\r\n        vec2 origin = aPositionZIndex.xy + 0.5;\r\n        vec2 delta = across + run * travel;\r\n        float base = -aPositionZIndex.z;\r\n        float y = base + dot(slope, delta);\r\n        float visibility = 1.0;\r\n        // A model stair or balcony has its own walk surface. Sample the\r\n        // tread under each vertex and stop at unsupported cells. Never\r\n        // pull a clipped vertex down to the ground below the balcony.\r\n        if (uHasWalk && uHasTerrain && abs(surface(origin)-base) > 0.22) {\r\n            vec2 target = origin + delta;\r\n            ivec2 cell = ivec2(floor(target));\r\n            float tread = texelFetch(uWalk, clamp(cell, ivec2(0), textureSize(uWalk,0)-1), 0).r;\r\n            float error = tread - y;\r\n            visibility = 1.0 - smoothstep(0.65, 1.45, abs(error));\r\n            if (visibility > 0.0) {\r\n                y = tread - 0.085;\r\n            }\r\n        } else if (uHasTerrain && abs(surface(origin)-base) < 0.45) {\r\n            float groundY = surface(origin + delta);\r\n            float error = groundY - y;\r\n            travel += clamp(error, -0.5, 0.5) * 0.65;\r\n            delta = across + run * travel;\r\n            y = surface(origin + delta);\r\n            // Fade out at discontinuities instead of painting a cliff below.\r\n            visibility = 1.0 - smoothstep(0.5, 1.2, abs(y - base - dot(slope, delta)));\r\n        }\r\n        vec2 ground = origin + delta;\r\n        y -= 0.045;\r\n        float spread = 0.018 + 0.058 * smoothstep(0.0, 2.8, max(position.y,0.0));\r\n        vPenumbra = vec3(spread / max(abs(aOffsetSize.zw), vec2(0.001)), visibility);\r\n        gl_Position = uProjectionMat * uModelViewMat * vec4(ground.x, y, ground.y, 1.0);\r\n        vBillboardZ = gl_Position.z;\r\n        vPlaneZ = gl_Position.z;\r\n        vShadow = -1.0;\r\n        return;\r\n    }\r\n\r\n    mat4 modelView = Project(uModelViewMat, aPositionZIndex.xyz);\r\n    vec4 viewPosition = modelView * position;\r\n    vec4 viewCenter   = modelView * vec4( 0.0, 0.0, 0.0, 1.0 );\r\n\r\n    gl_Position = uProjectionMat * viewPosition;\r\n\r\n    float billboardZ = gl_Position.z;\r\n    float planeZ     = billboardZ;\r\n\r\n    vec3 cameraPos     = getCameraPosition();\r\n    vec3 cameraForward = getCameraForward();\r\n\r\n    if (!uDisableDepthCorrection) {\r\n        // See SpriteRenderer.vs\r\n        vec3 planePoint = (uViewModelMat * viewCenter).xyz;\r\n        vec3 planeNormal = normalize(vec3(cameraForward.x, 0.0, cameraForward.z));\r\n        if (length(planeNormal) < 0.000001) {\r\n            planeNormal = cameraForward;\r\n        }\r\n\r\n        vec3 worldVertex = (uViewModelMat * viewPosition).xyz;\r\n        vec3 rayDir      = normalize(worldVertex - cameraPos);\r\n        float denom      = max(dot(planeNormal, rayDir), 0.000001);\r\n        float dist       = dot(planePoint - cameraPos, planeNormal) / denom;\r\n\r\n        vec4 planeClip       = uProjectionMat * (uModelViewMat * vec4(cameraPos + rayDir * dist, 1.0));\r\n        float correctedZBase = planeClip.z * (gl_Position.w / max(planeClip.w, 0.000001));\r\n\r\n        planeZ = correctedZBase;\r\n        if (aAngleDepthShadowCap.w > 0.5) {\r\n            billboardZ = planeZ;\r\n        }\r\n    }\r\n\r\n    // Min of both taken per fragment, see docs/reference/renderer/sprite-depth.md\r\n    float zOffset = (aPositionZIndex.w * 0.01 + aAngleDepthShadowCap.y) / max(uCameraZoom, 1.0);\r\n    vBillboardZ   = billboardZ - zOffset;\r\n    vPlaneZ       = planeZ - zOffset;\r\n    gl_Position.z = min(vBillboardZ, vPlaneZ);\r\n\r\n    vShadow = aAngleDepthShadowCap.z;\r\n}";
 }));
 // src/Renderer/SpriteBatch.fs?raw
 var SpriteBatch_default;
 var init_SpriteBatch$1 = __esmMin((() => {
-	SpriteBatch_default = "#version 300 es\r\nprecision highp float;\r\nprecision highp sampler2DArray;\r\n\r\nin vec2 vTextureCoord;  // 0..1 across the frame, as in SpriteRenderer.fs\r\nin float vBillboardZ;\r\nin float vPlaneZ;\r\nflat in vec4 vUV;       // the frame's rectangle in the texture\r\nflat in vec4 vColor;\r\nflat in float vShadow;\r\nflat in vec3 vSource;   // source, atlas layer, palette row (see SpriteBatch.js)\r\nout vec4 fragColor;\r\n\r\n// The sprite's own texture and palette (source 0, palette row -2)\r\nuniform sampler2D uDiffuse;\r\nuniform sampler2D uPalette;\r\nuniform vec2 uTextSize;\r\n\r\n// The shared atlas (SpriteAtlas.js)\r\nuniform sampler2DArray uIndexAtlas;\r\nuniform sampler2DArray uRGBAAtlas;\r\nuniform sampler2D uPaletteAtlas;\r\nuniform vec2 uIndexAtlasSize;\r\n\r\nuniform bool  uFogUse;\r\nuniform float uFogNear;\r\nuniform float uFogFar;\r\nuniform vec3  uFogColor;\r\n\r\n// Where a point of the frame (0..1) is in the texture\r\nvec2 toTexture(vec2 uv) {\r\n    return mix(vUV.xy, vUV.zw, uv);\r\n}\r\n\r\n// One texel of the frame, as NEAREST with CLAMP_TO_EDGE picks it on the\r\n// frame's own texture. Done in the frame's texels, not the atlas's, so the\r\n// rounding is the frame's: a sample that falls on a texel's edge picks the\r\n// same side it did before.\r\nfloat fetchIndex(vec2 uv, vec2 size, vec2 origin) {\r\n    ivec2 texel = ivec2(origin + clamp(floor(uv * size), vec2(0.0), size - 1.0));\r\n    if (vSource.x > 0.5) {\r\n        return texelFetch(uIndexAtlas, ivec3(texel, int(vSource.y + 0.5)), 0).x;\r\n    }\r\n    return texelFetch(uDiffuse, texel, 0).x;\r\n}\r\n\r\n// A palette colour; index is the texel's value, k / 255. On its own texture,\r\n// texture(LUT, vec2(index, 1.0)) reads colour k, except for 255: 1.0 wraps\r\n// around (palette textures REPEAT) and reads colour 0. The atlas does the same.\r\nvec4 lookup(float index) {\r\n    if (vSource.z > -0.5) {\r\n        int k = int(index * 255.0 + 0.5);\r\n        return vec4(texelFetch(uPaletteAtlas, ivec2(k == 255 ? 0 : k, int(vSource.z + 0.5)), 0).rgb, 1.0);\r\n    }\r\n    return vec4(texture(uPalette, vec2(index, 1.0)).rgb, 1.0);\r\n}\r\n\r\n// The same as SpriteRenderer.fs, on the frame's own coordinates.\r\nvec4 bilinearSample(vec2 uv) {\r\n    vec2 atlasSize = vSource.x > 0.5 ? uIndexAtlasSize : uTextSize * 0.5;\r\n    vec2 size      = floor((vUV.zw - vUV.xy) * atlasSize + 0.5);\r\n    vec2 origin    = floor(vUV.xy * atlasSize + 0.5);\r\n    vec2 textSize  = size * 2.0;\r\n    vec2 TextInterval = 1.0 / textSize;\r\n\r\n    float tlLUT = fetchIndex(uv, size, origin);\r\n    float trLUT = fetchIndex(uv + vec2(TextInterval.x, 0.0), size, origin);\r\n    float blLUT = fetchIndex(uv + vec2(0.0, TextInterval.y), size, origin);\r\n    float brLUT = fetchIndex(uv + TextInterval, size, origin);\r\n\r\n    vec4 transparent = vec4( 0.0, 0.0, 0.0, 0.0);\r\n\r\n    vec4 tl = tlLUT == 0.0 ? transparent : lookup(tlLUT);\r\n    vec4 tr = trLUT == 0.0 ? transparent : lookup(trLUT);\r\n    vec4 bl = blLUT == 0.0 ? transparent : lookup(blLUT);\r\n    vec4 br = brLUT == 0.0 ? transparent : lookup(brLUT);\r\n\r\n    vec2 f  = fract( uv.xy * textSize );\r\n    vec4 tA = mix( tl, tr, f.x );\r\n    vec4 tB = mix( bl, br, f.x );\r\n\r\n    return mix( tA, tB, f.y );\r\n}\r\n\r\n\r\nvoid main(void) {\r\n\r\n    // Don't render if it's not shown.\r\n    if (vColor.a == 0.0) {\r\n        discard;\r\n    }\r\n\r\n    // Calculate texture\r\n    vec4 textureSample;\r\n    if (abs(vSource.z + 1.0) > 0.5) { // a palette: not -1\r\n        textureSample = bilinearSample( vTextureCoord );\r\n    }\r\n    else if (vSource.x > 1.5) {\r\n        textureSample = texture( uRGBAAtlas, vec3(toTexture(vTextureCoord.st), vSource.y) );\r\n    }\r\n    else {\r\n        textureSample = texture( uDiffuse, toTexture(vTextureCoord.st) );\r\n    }\r\n\r\n    // No alpha, skip.\r\n    if ( textureSample.a == 0.0 )\r\n        discard;\r\n\r\n    // Clip-space depth back to window depth, fogged at the same depth\r\n    float fragDepth = min(vBillboardZ, vPlaneZ) * gl_FragCoord.w * 0.5 + 0.5;\r\n    gl_FragDepth    = fragDepth;\r\n\r\n    // Apply shadow, apply color\r\n    textureSample.rgb   *= vShadow;\r\n    fragColor   = textureSample * vColor;\r\n\r\n    // Fog feature\r\n    if (uFogUse) {\r\n        float depth     = fragDepth / gl_FragCoord.w;\r\n        float fogFactor = smoothstep( uFogNear, uFogFar, depth );\r\n        fragColor    = mix( fragColor, vec4( uFogColor, fragColor.w ), fogFactor );\r\n    }\r\n}\r\n";
+	SpriteBatch_default = "#version 300 es\r\nprecision highp float;\r\nprecision highp sampler2DArray;\r\n\r\nin vec3 vPenumbra;\r\nin vec2 vTextureCoord;  // 0..1 across the frame, as in SpriteRenderer.fs\r\nin float vBillboardZ;\r\nin float vPlaneZ;\r\nflat in vec4 vUV;       // the frame's rectangle in the texture\r\nflat in vec4 vColor;\r\nflat in float vShadow;\r\nflat in vec3 vSource;   // source, atlas layer, palette row (see SpriteBatch.js)\r\nout vec4 fragColor;\r\n\r\n// The sprite's own texture and palette (source 0, palette row -2)\r\nuniform sampler2D uDiffuse;\r\nuniform sampler2D uPalette;\r\nuniform vec2 uTextSize;\r\n\r\n// The shared atlas (SpriteAtlas.js)\r\nuniform sampler2DArray uIndexAtlas;\r\nuniform sampler2DArray uRGBAAtlas;\r\nuniform sampler2D uPaletteAtlas;\r\nuniform sampler2D uReceiver;\r\nuniform ivec2 uReceiverOrigin;\r\nuniform vec2 uIndexAtlasSize;\r\n\r\nuniform bool  uFogUse;\r\nuniform float uFogNear;\r\nuniform float uFogFar;\r\nuniform vec3  uFogColor;\r\n\r\n// Where a point of the frame (0..1) is in the texture\r\nvec2 toTexture(vec2 uv) {\r\n    return mix(vUV.xy, vUV.zw, uv);\r\n}\r\n\r\n// One texel of the frame, as NEAREST with CLAMP_TO_EDGE picks it on the\r\n// frame's own texture. Done in the frame's texels, not the atlas's, so the\r\n// rounding is the frame's: a sample that falls on a texel's edge picks the\r\n// same side it did before.\r\nfloat fetchIndex(vec2 uv, vec2 size, vec2 origin) {\r\n    ivec2 texel = ivec2(origin + clamp(floor(uv * size), vec2(0.0), size - 1.0));\r\n    if (vSource.x > 0.5) {\r\n        return texelFetch(uIndexAtlas, ivec3(texel, int(vSource.y + 0.5)), 0).x;\r\n    }\r\n    return texelFetch(uDiffuse, texel, 0).x;\r\n}\r\n\r\n// A palette colour; index is the texel's value, k / 255. On its own texture,\r\n// texture(LUT, vec2(index, 1.0)) reads colour k, except for 255: 1.0 wraps\r\n// around (palette textures REPEAT) and reads colour 0. The atlas does the same.\r\nvec4 lookup(float index) {\r\n    if (vSource.z > -0.5) {\r\n        int k = int(index * 255.0 + 0.5);\r\n        return vec4(texelFetch(uPaletteAtlas, ivec2(k == 255 ? 0 : k, int(vSource.z + 0.5)), 0).rgb, 1.0);\r\n    }\r\n    return vec4(texture(uPalette, vec2(index, 1.0)).rgb, 1.0);\r\n}\r\n\r\n// The same as SpriteRenderer.fs, on the frame's own coordinates.\r\nvec4 bilinearSample(vec2 uv) {\r\n    vec2 atlasSize = vSource.x > 0.5 ? uIndexAtlasSize : uTextSize * 0.5;\r\n    vec2 size      = floor((vUV.zw - vUV.xy) * atlasSize + 0.5);\r\n    vec2 origin    = floor(vUV.xy * atlasSize + 0.5);\r\n    vec2 textSize  = size * 2.0;\r\n    vec2 TextInterval = 1.0 / textSize;\r\n\r\n    float tlLUT = fetchIndex(uv, size, origin);\r\n    float trLUT = fetchIndex(uv + vec2(TextInterval.x, 0.0), size, origin);\r\n    float blLUT = fetchIndex(uv + vec2(0.0, TextInterval.y), size, origin);\r\n    float brLUT = fetchIndex(uv + TextInterval, size, origin);\r\n\r\n    vec4 transparent = vec4( 0.0, 0.0, 0.0, 0.0);\r\n\r\n    vec4 tl = tlLUT == 0.0 ? transparent : lookup(tlLUT);\r\n    vec4 tr = trLUT == 0.0 ? transparent : lookup(trLUT);\r\n    vec4 bl = blLUT == 0.0 ? transparent : lookup(blLUT);\r\n    vec4 br = brLUT == 0.0 ? transparent : lookup(brLUT);\r\n\r\n    vec2 f  = fract( uv.xy * textSize );\r\n    vec4 tA = mix( tl, tr, f.x );\r\n    vec4 tB = mix( bl, br, f.x );\r\n\r\n    return mix( tA, tB, f.y );\r\n}\r\n\r\n\r\n// Sample alpha only. Never blur into another sprite in the atlas.\r\nfloat silhouette(vec2 uv) {\r\n    if (any(lessThan(uv,vec2(0.0))) || any(greaterThanEqual(uv,vec2(1.0)))) return 0.0;\r\n    if (abs(vSource.z + 1.0) > 0.5) {\r\n        vec2 atlas = vSource.x > 0.5 ? uIndexAtlasSize : uTextSize * 0.5;\r\n        vec2 size = floor((vUV.zw-vUV.xy)*atlas + 0.5);\r\n        return step(0.001,fetchIndex(uv,size,floor(vUV.xy*atlas+0.5)));\r\n    }\r\n    if (vSource.x > 1.5) return texture(uRGBAAtlas,vec3(toTexture(uv),vSource.y)).a;\r\n    return texture(uDiffuse,toTexture(uv)).a;\r\n}\r\n\r\nfloat softMask(vec2 uv) {\r\n    vec2 r = vPenumbra.xy;\r\n    vec2 x = vec2(r.x,0.0), y = vec2(0.0,r.y);\r\n    float center = silhouette(uv);\r\n    float crossSum = silhouette(uv+x)+silhouette(uv-x)+silhouette(uv+y)+silhouette(uv-y);\r\n    vec2 a = 0.68*r, b = vec2(a.x,-a.y);\r\n    float corners = silhouette(uv+a)+silhouette(uv-a)+silhouette(uv+b)+silhouette(uv-b);\r\n    return (center*0.2 + (crossSum+corners)*0.1) * vPenumbra.z;\r\n}\r\n\r\nvoid main(void) {\r\n\r\n    // Don't render if it's not shown.\r\n    if (vColor.a == 0.0) {\r\n        discard;\r\n    }\r\n\r\n    // Calculate texture\r\n    vec4 textureSample;\r\n    if (vShadow < 0.0) {\r\n        textureSample = vec4(1.0,1.0,1.0,softMask(vTextureCoord));\r\n    }\r\n    else if (abs(vSource.z + 1.0) > 0.5) { // a palette: not -1\r\n        textureSample = bilinearSample( vTextureCoord );\r\n    }\r\n    else if (vSource.x > 1.5) {\r\n        textureSample = texture( uRGBAAtlas, vec3(toTexture(vTextureCoord.st), vSource.y) );\r\n    }\r\n    else {\r\n        textureSample = texture( uDiffuse, toTexture(vTextureCoord.st) );\r\n    }\r\n\r\n    // No alpha, skip.\r\n    if ( textureSample.a == 0.0 )\r\n        discard;\r\n\r\n    // Clip-space depth back to window depth, fogged at the same depth\r\n    float fragDepth = min(vBillboardZ, vPlaneZ) * gl_FragCoord.w * 0.5 + 0.5;\r\n    gl_FragDepth    = fragDepth;\r\n\r\n    // A projected shadow filters the existing receiver. Fade to neutral\r\n    // transmission in fog and leave framebuffer alpha untouched.\r\n    if (vShadow < 0.0) {\r\n        float coverage = textureSample.a * vColor.a;\r\n        if (uFogUse) {\r\n            coverage *= 1.0 - smoothstep(uFogNear, uFogFar, fragDepth / gl_FragCoord.w);\r\n        }\r\n        // All casts share a tint. MIN of independently shaded receivers\r\n        // keeps the strongest coverage, even at filtered silhouette edges.\r\n        vec3 ground = texelFetch(uReceiver, ivec2(gl_FragCoord.xy) - uReceiverOrigin, 0).rgb;\r\n        fragColor = vec4(ground * mix(vec3(1.0), vColor.rgb, coverage), 1.0);\r\n        return;\r\n    }\r\n\r\n    // Apply shadow, apply color\r\n    textureSample.rgb   *= vShadow;\r\n    fragColor   = textureSample * vColor;\r\n\r\n    // Fog feature\r\n    if (uFogUse) {\r\n        float depth     = fragDepth / gl_FragCoord.w;\r\n        float fogFactor = smoothstep( uFogNear, uFogFar, depth );\r\n        fragColor    = mix( fragColor, vec4( uFogColor, fragColor.w ), fogFactor );\r\n    }\r\n}\r\n";
 }));
 // src/Renderer/SpriteBatch.js
+function bindReceiver(gl, uniform) {
+	gl.activeTexture(gl.TEXTURE0 + RECEIVER_UNIT);
+	if (!_receiver) {
+		_receiver = gl.createTexture();
+		gl.bindTexture(gl.TEXTURE_2D, _receiver);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+	} else gl.bindTexture(gl.TEXTURE_2D, _receiver);
+	if (!_captured) {
+		const [x, y, width, height] = gl.getParameter(gl.VIEWPORT);
+		if (_receiver.width !== width || _receiver.height !== height) {
+			gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB8, width, height, 0, gl.RGB, gl.UNSIGNED_BYTE, null);
+			_receiver.width = width;
+			_receiver.height = height;
+		}
+		gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, x, y, width, height);
+		gl.uniform2i(uniform.uReceiverOrigin, x, y);
+		_captured = true;
+	}
+	gl.activeTexture(gl.TEXTURE0);
+}
+function heightTexture(gl, width, height, values, rgba) {
+	if (!gl || !(rgba ? gl.RGBA32F : gl.R32F)) return null;
+	const texture = gl.createTexture();
+	const previous = gl.getParameter(gl.TEXTURE_BINDING_2D);
+	gl.bindTexture(gl.TEXTURE_2D, texture);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+	gl.texImage2D(gl.TEXTURE_2D, 0, rgba ? gl.RGBA32F : gl.R32F, width, height, 0, rgba ? gl.RGBA : gl.RED, gl.FLOAT, values);
+	gl.bindTexture(gl.TEXTURE_2D, previous);
+	return texture;
+}
+function vertex(x, y) {
+	const u = x / divisions, v = y / divisions;
+	grid.push(u - .5, .5 - v, u, v);
+}
 /**
 * Create the program, the quad and the vertex array. The batch keeps its own
 * quad (the same one SpriteRenderer draws), so a context restore rebuilds it
@@ -214211,6 +214467,7 @@ var init_SpriteBatch$1 = __esmMin((() => {
 */
 function init$12(gl) {
 	_gl$4 = gl;
+	_receiver = null;
 	_program$28 = WebGL_default.createShaderProgram(gl, SpriteBatch_default$1, SpriteBatch_default);
 	_quad = gl.createBuffer();
 	gl.bindBuffer(gl.ARRAY_BUFFER, _quad);
@@ -214230,7 +214487,8 @@ function init$12(gl) {
 		.5,
 		-.5,
 		1,
-		1
+		1,
+		...grid
 	]), gl.STATIC_DRAW);
 	_instanceBuffer = gl.createBuffer();
 	_vao = gl.createVertexArray();
@@ -214271,9 +214529,9 @@ function pointInstances(first) {
 	gl.vertexAttribPointer(attribute.aColor, 4, gl.FLOAT, false, STRIDE$1, base + 32);
 	gl.vertexAttribPointer(attribute.aUV, 4, gl.FLOAT, false, STRIDE$1, base + 48);
 	gl.vertexAttribPointer(attribute.aAngleDepthShadowCap, 4, gl.FLOAT, false, STRIDE$1, base + 64);
-	gl.vertexAttribPointer(attribute.aSource, 3, gl.FLOAT, false, STRIDE$1, base + 80);
+	gl.vertexAttribPointer(attribute.aSource, 4, gl.FLOAT, false, STRIDE$1, base + 80);
 }
-var mat4$23, FLOATS$1, STRIDE$1, SOURCE_OWN, SOURCE_INDEX, SOURCE_RGBA, PALETTE_NONE, PALETTE_OWN, QUEUE_SHADOW, QUEUE_MAIN, Queue$1, Run, _gl$4, _program$28, _vao, _quad, _instanceBuffer, _upload, _active$4, _queues, _modelView$2, _viewModel, _projection, _fogColor$1, _frame, _glState, SpriteBatch;
+var mat4$23, FLOATS$1, STRIDE$1, SOURCE_OWN, SOURCE_INDEX, SOURCE_RGBA, PALETTE_NONE, PALETTE_OWN, QUEUE_SHADOW, QUEUE_MAIN, Queue$1, Run, _gl$4, _program$28, _vao, _quad, _terrain, TERRAIN_UNIT, _walk, WALK_UNIT, RECEIVER_UNIT, _receiver, _captured, grid, divisions, _instanceBuffer, _upload, _active$4, _queues, _modelView$2, _viewModel, _projection, _fogColor$1, _frame, _glState, SpriteBatch;
 var init_SpriteBatch = __esmMin((() => {
 	init_WebGL();
 	init_gl_matrix();
@@ -214328,6 +214586,23 @@ var init_SpriteBatch = __esmMin((() => {
 	_program$28 = null;
 	_vao = null;
 	_quad = null;
+	_terrain = null;
+	TERRAIN_UNIT = 4;
+	_walk = null;
+	WALK_UNIT = 3;
+	RECEIVER_UNIT = 2;
+	_receiver = null;
+	_captured = false;
+	grid = [];
+	divisions = 8;
+	for (let y = 0; y < divisions; y++) {
+		if (y) vertex(0, y);
+		for (let x = 0; x <= divisions; x++) {
+			vertex(x, y);
+			vertex(x, y + 1);
+		}
+		if (y < 7) vertex(divisions, y + 1);
+	}
 	_instanceBuffer = null;
 	_upload = /* @__PURE__ */ new Float32Array(0);
 	_active$4 = false;
@@ -214352,11 +214627,25 @@ var init_SpriteBatch = __esmMin((() => {
 		* @type {boolean} set false to draw every sprite on its own (Config `spriteBatching`)
 		*/
 		static enabled = true;
+		static setTerrain(gl, data) {
+			if (_terrain) gl.deleteTexture(_terrain);
+			_terrain = data?.cellHeights ? heightTexture(gl, data.width, data.height, data.cellHeights, true) : null;
+		}
+		static setWalkSurface(gl, data, walkable) {
+			if (_walk) gl.deleteTexture(_walk);
+			_walk = null;
+			if (!data?.cells) return;
+			const { cells, width, height } = data;
+			const heights = new Float32Array(width * height);
+			for (let i = 0, j = 0; i < heights.length; i++, j += 5) heights[i] = cells[j + 4] & walkable ? (cells[j] + cells[j + 1] + cells[j + 2] + cells[j + 3]) * .25 : 65536;
+			_walk = heightTexture(gl, width, height, heights, false);
+		}
 		/**
 		* @type {number} queue ids, for record()
 		*/
 		static SHADOW = QUEUE_SHADOW;
 		static MAIN = QUEUE_MAIN;
+		static MULTIPLY = "multiply";
 		/**
 		* @type {number} sources and palettes, for the sprite's instance values
 		*/
@@ -214397,6 +214686,7 @@ var init_SpriteBatch = __esmMin((() => {
 			if (!_program$28 || _gl$4 !== gl) init$12(gl);
 			SpriteAtlas.init(gl);
 			SpriteAtlas.recyclePalettes();
+			_captured = false;
 			_glState.depthTest = state.depthTest;
 			_glState.depthMask = state.depthMask;
 			_glState.blendOne = null;
@@ -214451,7 +214741,10 @@ var init_SpriteBatch = __esmMin((() => {
 			_program$28 = null;
 			_vao = null;
 			_quad = null;
+			_terrain = null;
+			_walk = null;
 			_instanceBuffer = null;
+			_receiver = null;
 			_active$4 = false;
 			_queues[QUEUE_SHADOW].clear();
 			_queues[QUEUE_MAIN].clear();
@@ -214466,7 +214759,7 @@ var init_SpriteBatch = __esmMin((() => {
 		* @param {WebGLTexture|null} palette - its own palette texture (PALETTE_OWN), or null
 		* @param {number} textSizeX - uTextSize, for its own texture and palette
 		* @param {number} textSizeY
-		* @param {boolean|null} blendOne - additive blend, or null for unchanged
+		* @param {boolean|string|null} blendOne - additive, MULTIPLY for projected shadows, or null for unchanged
 		* @param {boolean} depthTest
 		* @param {boolean} depthMask
 		* @param {boolean} noCorrection - disable the depth correction
@@ -214530,6 +214823,14 @@ var init_SpriteBatch = __esmMin((() => {
 			gl.uniform1i(uniform.uIndexAtlas, SpriteAtlas.UNIT_INDEX);
 			gl.uniform1i(uniform.uRGBAAtlas, SpriteAtlas.UNIT_RGBA);
 			gl.uniform1i(uniform.uPaletteAtlas, SpriteAtlas.UNIT_PALETTES);
+			gl.uniform1i(uniform.uWalk, WALK_UNIT);
+			gl.uniform1i(uniform.uHasWalk, !!_walk);
+			gl.activeTexture(gl.TEXTURE0 + WALK_UNIT);
+			gl.bindTexture(gl.TEXTURE_2D, _walk);
+			gl.uniform1i(uniform.uTerrain, TERRAIN_UNIT);
+			gl.uniform1i(uniform.uHasTerrain, !!_terrain);
+			gl.activeTexture(gl.TEXTURE0 + TERRAIN_UNIT);
+			gl.bindTexture(gl.TEXTURE_2D, _terrain);
 			const atlas = SpriteAtlas.textures;
 			gl.uniform2f(uniform.uIndexAtlasSize, atlas.indexSize, atlas.indexSize);
 			gl.activeTexture(gl.TEXTURE0 + SpriteAtlas.UNIT_INDEX);
@@ -214539,7 +214840,7 @@ var init_SpriteBatch = __esmMin((() => {
 			gl.activeTexture(gl.TEXTURE0 + SpriteAtlas.UNIT_PALETTES);
 			gl.bindTexture(gl.TEXTURE_2D, atlas.palettes);
 			gl.activeTexture(gl.TEXTURE0);
-			let noCorrection = null, texture = null, textSizeX = -1, textSizeY = -1, palette = null, draws = 0;
+			let noCorrection = null, texture = null, textSizeX = -1, textSizeY = -1, palette = null, receiverBound = false, draws = 0;
 			const play = (queue, base) => {
 				for (let r = 0; r < queue.runCount; r++) {
 					const run = queue.runs[r];
@@ -214551,7 +214852,8 @@ var init_SpriteBatch = __esmMin((() => {
 					if (run.depthMask !== _glState.depthMask) gl.depthMask(_glState.depthMask = run.depthMask);
 					if (run.blendOne !== null && run.blendOne !== _glState.blendOne) {
 						_glState.blendOne = run.blendOne;
-						gl.blendFunc(gl.SRC_ALPHA, run.blendOne ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA);
+						if (run.blendOne === SpriteBatch.MULTIPLY) gl.blendFuncSeparate(gl.ONE, gl.ZERO, gl.ZERO, gl.ONE);
+						else gl.blendFunc(gl.SRC_ALPHA, run.blendOne ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA);
 					}
 					if (run.noCorrection !== noCorrection) gl.uniform1i(uniform.uDisableDepthCorrection, noCorrection = run.noCorrection);
 					if (run.palette !== null && run.palette !== palette) {
@@ -214564,7 +214866,20 @@ var init_SpriteBatch = __esmMin((() => {
 						if (run.texture !== texture) gl.bindTexture(gl.TEXTURE_2D, texture = run.texture);
 					}
 					pointInstances(base + run.start);
-					gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, run.count);
+					const projected = run.blendOne === SpriteBatch.MULTIPLY;
+					if (projected) {
+						if (!receiverBound) {
+							bindReceiver(gl, uniform);
+							receiverBound = true;
+						}
+						gl.uniform1i(uniform.uReceiver, RECEIVER_UNIT);
+						gl.blendEquationSeparate(gl.MIN, gl.FUNC_ADD);
+					}
+					gl.drawArraysInstanced(gl.TRIANGLE_STRIP, projected ? 4 : 0, projected ? grid.length / 4 : 4, run.count);
+					if (projected) {
+						gl.blendEquation(gl.FUNC_ADD);
+						gl.uniform1i(uniform.uReceiver, 0);
+					}
 					draws++;
 				}
 			};
@@ -214601,10 +214916,10 @@ var init_SpriteRenderer$1 = __esmMin((() => {
 /**
 * Render in 3D mode
 */
-function RenderCanvas3D(isBlendModeOne) {
+function RenderCanvas3D(isBlendModeOne, cast) {
 	if (!this.image.texture || !this.color[3]) return;
 	if (SpriteBatch.active) {
-		RecordCanvas3D.call(this, isBlendModeOne);
+		RecordCanvas3D.call(this, isBlendModeOne, cast);
 		return;
 	}
 	const uniform = _program$27.uniform;
@@ -214661,7 +214976,7 @@ function RenderCanvas3D(isBlendModeOne) {
 * Record a sprite into the open batch: the same values RenderCanvas3D
 * uploads as uniforms, and the state it would have drawn with.
 */
-function RecordCanvas3D(isBlendModeOne) {
+function RecordCanvas3D(isBlendModeOne, cast) {
 	if (isBlendModeOne === true || isBlendModeOne === false) _blendOne = isBlendModeOne;
 	const image = this.image;
 	let texture = image.texture;
@@ -214716,6 +215031,23 @@ function RecordCanvas3D(isBlendModeOne) {
 	data[o++] = source;
 	data[o++] = layer;
 	data[o] = paletteRow;
+	const start = SpriteBatch.offset;
+	for (let slot = cast; slot && !this.shadowQueue; slot = slot.next) {
+		const shadowCast = slot.outgoing ?? slot;
+		if (!shadowCast.opacity) continue;
+		const shadow = SpriteBatch.record(SpriteBatch.SHADOW, texture, palette, image.size[0], image.size[1], SpriteBatch.MULTIPLY, true, false, true);
+		const k = SpriteBatch.offset;
+		for (let i = 0; i < 23; i++) shadow[k + i] = data[start + i];
+		shadow[k + 2] = cast.altitude;
+		shadow[k + 3] = shadowCast.dx;
+		shadow[k + 5] -= cast.lift;
+		shadow.set(cast.color, k + 8);
+		shadow[k + 11] *= shadowCast.opacity;
+		shadow[k + 17] = shadowCast.dz;
+		shadow[k + 18] = cast.slopeX;
+		shadow[k + 19] = -1;
+		shadow[k + 23] = cast.slopeZ;
+	}
 }
 /**
 * Convert a sprite frame (RGBA or palette-indexed) into canvas ImageData,
@@ -214910,6 +215242,10 @@ var init_SpriteRenderer = __esmMin((() => {
 	_size$7 = /* @__PURE__ */ new Float32Array(2);
 	_offset = /* @__PURE__ */ new Float32Array(2);
 	SpriteRenderer = class {
+		static actorShadows = null;
+		static get batching() {
+			return SpriteBatch.active;
+		}
 		/**
 		* @type {function} functions to use to render
 		*/
@@ -278698,6 +279034,7 @@ function onGroundComplete(data) {
 	this.water.mesh = data.waterMesh;
 	this.water.vertCount = data.waterVertCount;
 	Ground_default.init(gl, data);
+	SpriteBatch.setTerrain(gl, data);
 	Water_default.init(gl, this.water);
 	const asFloat = (value) => new Float32Array(Int32Array.of(value).buffer)[0];
 	this.lights.forEach((light) => {
@@ -278711,6 +279048,11 @@ function onGroundComplete(data) {
 		light.rgb = color.map((v) => Math.min(Math.max(v / scale, 0), 1));
 		light.radius = light.range * .2;
 	});
+	this.actorLights = this.lights.map(({ world, radius, rgb }) => ({
+		world,
+		radius,
+		strength: Math.max(...rgb)
+	})).filter((p) => p.strength > 0 && Number.isFinite(p.radius) && p.radius > 0 && p.world.every(Number.isFinite));
 	MapHooks_default.mapReady(gl, {
 		name: stripMapExtension(this.currentMap),
 		width: data.width,
@@ -278760,6 +279102,7 @@ function onGroundComplete(data) {
 function onAltitudeComplete(data) {
 	const gl = Renderer.getContext();
 	Altitude.init(data);
+	SpriteBatch.setWalkSurface(gl, data, Altitude.TYPE.WALKABLE);
 	GridSelector_default.init(gl);
 }
 /**
@@ -278868,6 +279211,7 @@ var init_MapRenderer = __esmMin((() => {
 	init_Sounds();
 	init_Effects();
 	init_SpriteRenderer();
+	init_SpriteBatch();
 	init_EffectManager();
 	init_SignboardManager();
 	init_ScreenEffectManager();
@@ -278914,6 +279258,7 @@ var init_MapRenderer = __esmMin((() => {
 		*/
 		static sounds = null;
 		static lights = [];
+		static actorLights = [];
 		/**
 		* @var {array} Effects object list
 		*/
@@ -279041,6 +279386,8 @@ var init_MapRenderer = __esmMin((() => {
 			Sounds_default.free();
 			Effects_default.free();
 			MapHooks_default.mapFree(gl);
+			SpriteBatch.setTerrain(gl, null);
+			SpriteBatch.setWalkSurface(gl, null);
 			Ground_default.free(gl);
 			Water_default.free(gl);
 			Models_default.free(gl);
@@ -279059,6 +279406,7 @@ var init_MapRenderer = __esmMin((() => {
 			this.water = null;
 			this.sounds = null;
 			this.lights = [];
+			this.actorLights = [];
 			this.effects = null;
 		}
 		/**
@@ -279115,7 +279463,13 @@ var init_MapRenderer = __esmMin((() => {
 			MapHooks_default.stage("models", hooks);
 			ScreenEffectManager.render(gl, modelView, projection, fog, tick, true);
 			EffectManager.render(gl, modelView, projection, fog, tick, true);
-			EntityManager.render(gl, modelView, projection, fog, false);
+			SpriteRenderer.actorShadows = MapHooks_default.actorShadows(light, MapRenderer.actorLights);
+			if (SpriteRenderer.actorShadows) SpriteRenderer.actorShadows.tick = tick;
+			try {
+				EntityManager.render(gl, modelView, projection, fog, false);
+			} finally {
+				SpriteRenderer.actorShadows = null;
+			}
 			EntityManager.renderWaterDepth(gl, modelView, projection, fog);
 			if (MapHooks_default.replaces("water")) MapHooks_default.stage("water", hooks);
 			else Water_default.render(gl, modelView, projection, fog, light, tick);
@@ -332761,8 +333115,9 @@ function calcAnimation(entity, act, type, tick) {
 * @param {string} type
 * @param {boolean} isBlendModeOne
 * @param {number[]} [tint] RGB multiplier for ordinary actor layers
+* @param {object} [cast] ground projection for an ordinary sprite layer
 */
-function renderLayer(layer, spr, pal, size, pos, type, isBlendModeOne, tint) {
+function renderLayer(layer, spr, pal, size, pos, type, isBlendModeOne, tint, cast) {
 	if (layer.index < 0) return;
 	SpriteRenderer.image.palette = null;
 	SpriteRenderer.sprite = spr.frames[layer.index];
@@ -332816,7 +333171,7 @@ function renderLayer(layer, spr, pal, size, pos, type, isBlendModeOne, tint) {
 	SpriteRenderer.image.texture = frame.texture;
 	SpriteRenderer.image.spr = spr;
 	SpriteRenderer.image.frame = frame;
-	SpriteRenderer.render(isBlendModeOne);
+	SpriteRenderer.render(isBlendModeOne, cast);
 }
 /**
 * Export
@@ -332835,6 +333190,7 @@ var init_EntityRender = __esmMin((() => {
 	init_Camera();
 	init_Client();
 	init_StatusState();
+	init_ActorShadows();
 	init_SpriteRenderer();
 	init_MapHooks();
 	init_Ground();
@@ -332983,7 +333339,17 @@ var init_EntityRender = __esmMin((() => {
 			const direction = (Camera.direction + this.direction + 8) % 8;
 			const behind = direction > 1 && direction < 6;
 			const self = this;
-			if (action !== this.ACTION.DIE && action !== this.ACTION.SIT && this.job !== 45 && !this.hideShadow) {
+			const previousCast = this._actorShadow;
+			this._actorShadow = null;
+			const settings = SpriteRenderer.actorShadows;
+			const actor = this.objecttype === Entity.TYPE_PC || this.objecttype === Entity.TYPE_DISGUISED || this.objecttype >= Entity.TYPE_MOB && this.objecttype <= Entity.TYPE_ELEM || this.objecttype === Entity.TYPE_NPC2 || this.objecttype === Entity.TYPE_NPC_ABR || this.objecttype === Entity.TYPE_NPC_BIONIC;
+			const eligible = action !== this.ACTION.DIE && action !== this.ACTION.SIT && this.job !== 45 && !this.hideShadow;
+			const enabled = !actor || settings?.mode !== "off" && !(settings?.mode === "projected" && settings.opacity === 0);
+			if (eligible && enabled && actor && settings?.mode === "projected" && SpriteRenderer.batching) {
+				const [x, y] = this.position;
+				this._actorShadow = project$1(settings, this.position, Altitude.getCellHeight(x, y), Altitude.getCell(x + .5, y + .5), previousCast);
+			}
+			if (eligible && enabled && !this._actorShadow) {
 				SpriteRenderer.zIndex = -1;
 				SpriteRenderer.position[0] = this.position[0];
 				SpriteRenderer.position[1] = this.position[1];
@@ -333172,7 +333538,8 @@ var init_EntityRender = __esmMin((() => {
 			const isBERSERK = entity.getOpt3(StatusState_default.Status.BERSERK);
 			renderSecondBody(entity, layers, spr, pal, files, type, _position, entity.getOpt3(StatusState_default.Status.ASSUMPTIO) || !!entity._enableHalo, isENERGYCOAT || isBUNSIN || isHALLUCINATIONWALK || isQUICKEN || isOVERTHRUST || isEXPLOSIONSPIRITS || isBERSERK || !!entity._fastMoveTrail || !!entity._enableTrail, isBUNSIN ? 5 : isHALLUCINATIONWALK ? 3 : entity._blurType || 1);
 			const tint = type !== "shadow" && type !== "cartshadow" && type !== "weapon_trail" ? entity._actorColor : null;
-			for (let i = 0, count = layers.length; i < count; ++i) entity.renderLayer(layers[i], spr, pal, files.size, _position, type, isBlendModeOne, tint);
+			const cast = !isBlendModeOne && (type === "body" || type === "head" || type === "robe" || type === "weapon" || type === "shield") ? entity._actorShadow : null;
+			for (let i = 0, count = layers.length; i < count; ++i) entity.renderLayer(layers[i], spr, pal, files.size, _position, type, isBlendModeOne, tint, cast);
 			if (is_main && type === "body" && entity.waterDepthFrame === null) {
 				const frame = entity._waterDepthFrameBuffer || (entity._waterDepthFrameBuffer = { position: /* @__PURE__ */ new Int32Array(2) });
 				frame.layers = layers;
