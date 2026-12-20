@@ -26,6 +26,7 @@ import Client from 'Core/Client.js';
 import StatusConst from 'DB/Status/StatusState.js';
 import { project } from 'Renderer/ActorShadows.js';
 import SpriteRenderer from 'Renderer/SpriteRenderer.js';
+import MapHooks from 'Renderer/MapHooks.js';
 import Ground from 'Renderer/Map/Ground.js';
 import Altitude from 'Renderer/Map/Altitude.js';
 import Session from 'Engine/SessionStorage.js';
@@ -424,6 +425,7 @@ const renderEntity = (function renderEntityClosure() {
 		// - Use zIndex only for same-entity layering
 		//
 		// ------------------------------------------------------------------
+		self._actorColor = MapHooks.actorColor(self.position, self.objecttype, self === Session.Entity);
 		switch (self.objecttype) {
 			case Entity.TYPE_PC:
 			case Entity.TYPE_MERC:
@@ -622,6 +624,7 @@ const renderEntity = (function renderEntityClosure() {
 				});
 				break;
 		}
+		self._actorColor = null;
 		SpriteRenderer.zIndex = 1;
 	};
 })();
@@ -1026,12 +1029,14 @@ const renderElement = (function renderElementClosure() {
 			isBUNSIN ? 5 : isHALLUCINATIONWALK ? 3 : entity._blurType || 1
 		);
 
+		// Render all frames
+		const tint = type !== 'shadow' && type !== 'cartshadow' && type !== 'weapon_trail' ? entity._actorColor : null;
 		const cast =
 			type === 'body' || type === 'head' || type === 'robe' || type === 'weapon' || type === 'shield'
 				? entity._actorShadow
 				: null;
 		for (let i = 0, count = layers.length; i < count; ++i) {
-			entity.renderLayer(layers[i], spr, pal, files.size, _position, type, isBlendModeOne, cast);
+			entity.renderLayer(layers[i], spr, pal, files.size, _position, type, isBlendModeOne, tint, cast);
 		}
 
 		if (is_main && type === 'body' && entity.waterDepthFrame === null) {
@@ -1238,9 +1243,10 @@ function calcAnimation(entity, act, type, tick) {
  * @param {Array} pos [x,y] where to render the sprite
  * @param {string} type
  * @param {boolean} isBlendModeOne
+ * @param {number[]} [tint] RGB multiplier for ordinary actor layers
  * @param {object} [cast] ground projection for an ordinary sprite layer
  */
-function renderLayer(layer, spr, pal, size, pos, type, isBlendModeOne, cast) {
+function renderLayer(layer, spr, pal, size, pos, type, isBlendModeOne, tint, cast) {
 	// If there is nothing to render
 	if (layer.index < 0) {
 		return;
@@ -1304,6 +1310,11 @@ function renderLayer(layer, spr, pal, size, pos, type, isBlendModeOne, cast) {
 		SpriteRenderer.color[1] = layer.color[1] * this.effectColor[1];
 		SpriteRenderer.color[2] = layer.color[2] * this.effectColor[2];
 		SpriteRenderer.color[3] = layer.color[3] * this.effectColor[3];
+		if (tint && !isBlendModeOne) {
+			for (let i = 0; i < 3; i++) {
+				SpriteRenderer.color[i] *= tint[i];
+			}
+		}
 	} else {
 		SpriteRenderer.color[0] = layer.color[0];
 		SpriteRenderer.color[1] = layer.color[1];
