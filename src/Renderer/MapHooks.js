@@ -35,6 +35,8 @@
  *                        warps) with a frozen { position, objecttype, isSelf }
  *                        snapshot.
  *   actorShadows()       partial ActorShadows settings before the entity pass
+ *                        (opt-in; defaults to mode 'classic' until a hook
+ *                        returns { mode: 'projected', ... })
  *   free(gl)             the map is going away, or the hook is: let go of
  *                        everything made with gl
  *
@@ -49,6 +51,7 @@ import { defaults, override } from './ActorShadows.js';
 const _hooks = [];
 // Refresh on registration changes, never copy the hook list per sprite.
 let _actorHooks = [];
+let _shadowHooks = [];
 let _gl = null;
 let _map = null;
 
@@ -73,6 +76,7 @@ function remove(hook) {
 	}
 	_hooks.splice(index, 1);
 	_actorHooks = _hooks.filter(entry => typeof entry.actorColor === 'function');
+	_shadowHooks = _hooks.filter(entry => typeof entry.actorShadows === 'function');
 	if (_map && typeof hook.free === 'function') {
 		try {
 			hook.free(_gl);
@@ -93,6 +97,9 @@ function register(hook) {
 	_hooks.push(hook);
 	if (typeof hook.actorColor === 'function') {
 		_actorHooks = _actorHooks.concat(hook);
+	}
+	if (typeof hook.actorShadows === 'function') {
+		_shadowHooks = _shadowHooks.concat(hook);
 	}
 	if (_map && typeof hook.init === 'function') {
 		call(hook, 'init', _gl, _map);
@@ -247,13 +254,15 @@ function actorColor(position, objecttype, isSelf) {
 
 // Registered order, last valid value per field wins. Rebuild every frame so
 // unloading a hook or returning null immediately restores earlier settings.
+// Returns null with no shadow hooks registered so stock rendering has zero cost.
 function actorShadows(mapLight, points) {
+	if (!_shadowHooks.length) {
+		return null;
+	}
 	let settings = defaults(mapLight, points);
-	for (const hook of _hooks.slice()) {
+	for (const hook of _shadowHooks) {
 		try {
-			if (typeof hook.actorShadows === 'function') {
-				settings = override(settings, hook.actorShadows());
-			}
+			settings = override(settings, hook.actorShadows());
 		} catch (error) {
 			fail(hook, 'actorShadows', error);
 		}

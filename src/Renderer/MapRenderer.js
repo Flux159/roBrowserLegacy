@@ -419,7 +419,9 @@ class MapRenderer {
 
 		//Render Entities (no effects)
 		SpriteRenderer.actorShadows = MapHooks.actorShadows(light, MapRenderer.actorLights);
-		SpriteRenderer.actorShadows.tick = tick;
+		if (SpriteRenderer.actorShadows) {
+			SpriteRenderer.actorShadows.tick = tick;
+		}
 		try {
 			EntityManager.render(gl, modelView, projection, fog, false);
 		} finally {

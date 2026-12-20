@@ -1032,7 +1032,8 @@ const renderElement = (function renderElementClosure() {
 		// Render all frames
 		const tint = type !== 'shadow' && type !== 'cartshadow' && type !== 'weapon_trail' ? entity._actorColor : null;
 		const cast =
-			type === 'body' || type === 'head' || type === 'robe' || type === 'weapon' || type === 'shield'
+			!isBlendModeOne &&
+			(type === 'body' || type === 'head' || type === 'robe' || type === 'weapon' || type === 'shield')
 				? entity._actorShadow
 				: null;
 		for (let i = 0, count = layers.length; i < count; ++i) {

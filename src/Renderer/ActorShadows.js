@@ -31,7 +31,7 @@ function environmentColor(light) {
 
 export function defaults(light, points = []) {
 	return {
-		mode: 'projected',
+		mode: 'classic',
 		color: environmentColor(light),
 		opacity: 0.6,
 		length: 1,

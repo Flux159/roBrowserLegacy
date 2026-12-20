@@ -149,6 +149,9 @@ function bindReceiver(gl, uniform) {
 }
 
 function heightTexture(gl, width, height, values, rgba) {
+	if (!gl || !(rgba ? gl.RGBA32F : gl.R32F)) {
+		return null;
+	}
 	const texture = gl.createTexture();
 	const previous = gl.getParameter(gl.TEXTURE_BINDING_2D);
 	gl.bindTexture(gl.TEXTURE_2D, texture);
@@ -558,6 +561,7 @@ class SpriteBatch {
 			textSizeX = -1,
 			textSizeY = -1,
 			palette = null,
+			receiverBound = false,
 			draws = 0;
 
 		const play = (queue, base) => {
@@ -578,7 +582,6 @@ class SpriteBatch {
 				if (run.blendOne !== null && run.blendOne !== _glState.blendOne) {
 					_glState.blendOne = run.blendOne;
 					if (run.blendOne === SpriteBatch.MULTIPLY) {
-						bindReceiver(gl, uniform);
 						gl.blendFuncSeparate(gl.ONE, gl.ZERO, gl.ZERO, gl.ONE);
 					} else {
 						gl.blendFunc(gl.SRC_ALPHA, run.blendOne ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA);
@@ -606,6 +609,10 @@ class SpriteBatch {
 				pointInstances(base + run.start);
 				const projected = run.blendOne === SpriteBatch.MULTIPLY;
 				if (projected) {
+					if (!receiverBound) {
+						bindReceiver(gl, uniform);
+						receiverBound = true;
+					}
 					gl.uniform1i(uniform.uReceiver, RECEIVER_UNIT);
 					gl.blendEquationSeparate(gl.MIN, gl.FUNC_ADD);
 				}
