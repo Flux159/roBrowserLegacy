@@ -153,6 +153,9 @@ describe('SpriteBatch', () => {
 		const copies = () => calls.filter(c => c[0] === 'copyTexSubImage2D');
 		expect(copies()).toHaveLength(1);
 		expect(copies()[0].slice(-4)).toEqual([10, 20, 320, 240]);
+		// A later body-only draw may find an integer texture on unit 2.
+		const units = calls.filter(c => c[0] === 'uniform1i' && c[1] === 'uReceiver').map(c => c[2]);
+		expect(units).toEqual([2, 0, 2, 0]);
 		const sequence = calls.filter(c => c[0].startsWith('blendEquation') || c[0] === 'drawArraysInstanced');
 		expect(sequence.slice(0, 4)).toEqual([
 			['blendEquationSeparate', gl.MIN, gl.FUNC_ADD],

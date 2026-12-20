@@ -145,7 +145,6 @@ function bindReceiver(gl, uniform) {
 		gl.uniform2i(uniform.uReceiverOrigin, x, y);
 		_captured = true;
 	}
-	gl.uniform1i(uniform.uReceiver, RECEIVER_UNIT);
 	gl.activeTexture(gl.TEXTURE0);
 }
 
@@ -607,6 +606,7 @@ class SpriteBatch {
 				pointInstances(base + run.start);
 				const projected = run.blendOne === SpriteBatch.MULTIPLY;
 				if (projected) {
+					gl.uniform1i(uniform.uReceiver, RECEIVER_UNIT);
 					gl.blendEquationSeparate(gl.MIN, gl.FUNC_ADD);
 				}
 				gl.drawArraysInstanced(
@@ -617,6 +617,9 @@ class SpriteBatch {
 				);
 				if (projected) {
 					gl.blendEquation(gl.FUNC_ADD);
+					// WebGL validates all samplers even when a branch skips the lookup.
+					// Unit 2 can hold an integer texture by the next body-only flush.
+					gl.uniform1i(uniform.uReceiver, 0);
 				}
 				draws++;
 			}
