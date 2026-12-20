@@ -118,6 +118,36 @@ let _terrain = null;
 const TERRAIN_UNIT = 4;
 let _walk = null;
 const WALK_UNIT = 3;
+const RECEIVER_UNIT = 2;
+let _receiver = null;
+let _captured = false;
+
+// Keep one unshadowed receiver for the entire entity pass, including flushes
+// around attachments. Only projected shadows need the copy.
+function bindReceiver(gl, uniform) {
+	gl.activeTexture(gl.TEXTURE0 + RECEIVER_UNIT);
+	if (!_receiver) {
+		_receiver = gl.createTexture();
+		gl.bindTexture(gl.TEXTURE_2D, _receiver);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+	} else {
+		gl.bindTexture(gl.TEXTURE_2D, _receiver);
+	}
+	if (!_captured) {
+		const [x, y, width, height] = gl.getParameter(gl.VIEWPORT);
+		if (_receiver.width !== width || _receiver.height !== height) {
+			gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB8, width, height, 0, gl.RGB, gl.UNSIGNED_BYTE, null);
+			_receiver.width = width;
+			_receiver.height = height;
+		}
+		gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, x, y, width, height);
+		gl.uniform2i(uniform.uReceiverOrigin, x, y);
+		_captured = true;
+	}
+	gl.uniform1i(uniform.uReceiver, RECEIVER_UNIT);
+	gl.activeTexture(gl.TEXTURE0);
+}
 
 function heightTexture(gl, width, height, values, rgba) {
 	const texture = gl.createTexture();
@@ -182,6 +212,7 @@ const _glState = { depthTest: true, depthMask: true, blendOne: null };
  */
 function init(gl) {
 	_gl = gl;
+	_receiver = null;
 	_program = WebGL.createShaderProgram(gl, _vertexShader, _fragmentShader);
 	_quad = gl.createBuffer();
 	gl.bindBuffer(gl.ARRAY_BUFFER, _quad);
@@ -333,6 +364,7 @@ class SpriteBatch {
 		}
 		SpriteAtlas.init(gl);
 		SpriteAtlas.recyclePalettes();
+		_captured = false;
 		_glState.depthTest = state.depthTest;
 		_glState.depthMask = state.depthMask;
 		_glState.blendOne = null;
@@ -397,6 +429,7 @@ class SpriteBatch {
 		_terrain = null;
 		_walk = null;
 		_instanceBuffer = null;
+		_receiver = null;
 		_active = false;
 		_queues[QUEUE_SHADOW].clear();
 		_queues[QUEUE_MAIN].clear();
@@ -546,7 +579,8 @@ class SpriteBatch {
 				if (run.blendOne !== null && run.blendOne !== _glState.blendOne) {
 					_glState.blendOne = run.blendOne;
 					if (run.blendOne === SpriteBatch.MULTIPLY) {
-						gl.blendFuncSeparate(gl.ZERO, gl.SRC_COLOR, gl.ZERO, gl.ONE);
+						bindReceiver(gl, uniform);
+						gl.blendFuncSeparate(gl.ONE, gl.ZERO, gl.ZERO, gl.ONE);
 					} else {
 						gl.blendFunc(gl.SRC_ALPHA, run.blendOne ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA);
 					}
@@ -572,12 +606,18 @@ class SpriteBatch {
 
 				pointInstances(base + run.start);
 				const projected = run.blendOne === SpriteBatch.MULTIPLY;
+				if (projected) {
+					gl.blendEquationSeparate(gl.MIN, gl.FUNC_ADD);
+				}
 				gl.drawArraysInstanced(
 					gl.TRIANGLE_STRIP,
 					projected ? 4 : 0,
 					projected ? grid.length / 4 : 4,
 					run.count
 				);
+				if (projected) {
+					gl.blendEquation(gl.FUNC_ADD);
+				}
 				draws++;
 			}
 		};

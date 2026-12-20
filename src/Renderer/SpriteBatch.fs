@@ -21,6 +21,8 @@ uniform vec2 uTextSize;
 uniform sampler2DArray uIndexAtlas;
 uniform sampler2DArray uRGBAAtlas;
 uniform sampler2D uPaletteAtlas;
+uniform sampler2D uReceiver;
+uniform ivec2 uReceiverOrigin;
 uniform vec2 uIndexAtlasSize;
 
 uniform bool  uFogUse;
@@ -143,7 +145,10 @@ void main(void) {
         if (uFogUse) {
             coverage *= 1.0 - smoothstep(uFogNear, uFogFar, fragDepth / gl_FragCoord.w);
         }
-        fragColor = vec4(mix(vec3(1.0), vColor.rgb, coverage), 1.0);
+        // All casts share a tint. MIN of independently shaded receivers
+        // keeps the strongest coverage, even at filtered silhouette edges.
+        vec3 ground = texelFetch(uReceiver, ivec2(gl_FragCoord.xy) - uReceiverOrigin, 0).rgb;
+        fragColor = vec4(ground * mix(vec3(1.0), vColor.rgb, coverage), 1.0);
         return;
     }
 

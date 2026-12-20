@@ -23,7 +23,7 @@ const M = new Float32Array(16);
 function fakeGL() {
 	const calls = [];
 	const target = {
-		getParameter: () => 4096,
+		getParameter: key => (key === 'VIEWPORT' ? [10, 20, 320, 240] : 4096),
 		createTexture: () => ({ texture: true }),
 		isTexture: () => true,
 		drawArraysInstanced: (mode, first, count, instances) => calls.push(['drawArraysInstanced', instances]),
@@ -143,6 +143,29 @@ describe('SpriteBatch', () => {
 		expect(data[23]).toBe(0.5);
 	});
 
+	it('shares the unshadowed receiver across flushes and restores additive blending before bodies', () => {
+		const cast = { altitude: 0, lift: 0, dx: 1, dz: 0, slopeX: 0, slopeZ: 0, opacity: 0.6, color: [0, 0, 0] };
+		SpriteRenderer.beginBatch(gl);
+		draw(wolf, 0, false, cast);
+		SpriteRenderer.flushBatch();
+		draw(poring, 0, false, cast);
+		SpriteRenderer.endBatch();
+		const copies = () => calls.filter(c => c[0] === 'copyTexSubImage2D');
+		expect(copies()).toHaveLength(1);
+		expect(copies()[0].slice(-4)).toEqual([10, 20, 320, 240]);
+		const sequence = calls.filter(c => c[0].startsWith('blendEquation') || c[0] === 'drawArraysInstanced');
+		expect(sequence.slice(0, 4)).toEqual([
+			['blendEquationSeparate', gl.MIN, gl.FUNC_ADD],
+			['drawArraysInstanced', 1],
+			['blendEquation', gl.FUNC_ADD],
+			['drawArraysInstanced', 1]
+		]);
+		SpriteRenderer.beginBatch(gl);
+		draw(wolf, 0, false, cast);
+		SpriteRenderer.endBatch();
+		expect(copies()).toHaveLength(2);
+	});
+
 	it('draws a crowd of the same monster in two calls: shadows, then bodies', () => {
 		SpriteRenderer.beginBatch(gl);
 		for (let i = 0; i < 50; i++) {
@@ -158,6 +181,7 @@ describe('SpriteBatch', () => {
 			['drawArraysInstanced', 50]
 		]);
 		expect(calls.some(c => c[0] === 'drawArrays')).toBe(false);
+		expect(names(calls)).not.toContain('copyTexSubImage2D');
 	});
 
 	it('draws different sprite files with different palettes in one call', () => {
