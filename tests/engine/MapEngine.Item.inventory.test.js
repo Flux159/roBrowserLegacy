@@ -79,7 +79,6 @@ vi.mock('UI/Components/PlayerViewEquip/PlayerViewEquip.js', () => ({ default: {}
 vi.mock('UI/Components/Storage/Storage.js', () => ({ default: {} }));
 vi.mock('UI/Components/SwitchEquip/SwitchEquip.js', () => ({ default: {} }));
 vi.mock('UI/Components/MakeItemSelection/MakeItemSelection.js', () => ({ default: {} }));
-vi.mock('UI/Components/MakeItemSelection/ItemListWindowSelection.js', () => ({ default: {} }));
 vi.mock('UI/Components/BasicInfo/BasicInfo.js', () => ({ default: { getUI: () => ({}) } }));
 vi.mock('UI/Components/Refine/Refine.js', () => ({ default: {} }));
 vi.mock('UI/Components/EnchantGrade/EnchantGrade.js', () => ({ default: {} }));
@@ -92,6 +91,11 @@ const Inventory = (await import('UI/Components/Inventory/InventoryV0/InventoryV0
 const NpcStore = (await import('UI/Components/NpcStore/NpcStore.js')).default;
 const PACKET = (await import('Network/PacketStructure.js')).default;
 const Session = (await import('Engine/SessionStorage.js')).default;
+
+const selection = (await import('UI/Components/MakeItemSelection/ItemListWindowSelection.js')).default;
+const conversion = (await import('UI/Components/MakeItemSelection/ItemConvertSelection/ConvertItems.js')).default;
+const version = (await import('Network/PacketVerManager.js')).default;
+const network = (await import('Network/NetworkManager.js')).default;
 
 // prepare() schedules scrollbar checks up to 500 ms out; let the last ones
 // land before jsdom is torn down.
@@ -142,5 +146,56 @@ describe('An equipment put back into the inventory', () => {
 		deliver(PACKET.ZC.REQ_TAKEOFF_EQUIP_ACK, { result: 1, index: 5, wearLocation: 2 });
 
 		expect(sellList()).toHaveLength(1);
+	});
+});
+
+describe('Change Material', () => {
+	const originalVersion = version.value;
+
+	beforeAll(async () => {
+		// Install the outgoing packet version tables while keeping the transport mocked.
+		await vi.importActual('Network/NetworkManager.js');
+		Session.Entity = {};
+		ItemEngine();
+	});
+
+	afterAll(() => {
+		version.value = originalVersion;
+	});
+
+	beforeEach(() => {
+		network.sendPacket.mockClear();
+		Inventory.remove();
+		Inventory.append();
+		Inventory.addItem({ index: 5, ITID: 909, count: 10, IsIdentified: 1, type: 3 });
+	});
+
+	it.each([20221005, 20250402])('sends the selected slot and count on %i', date => {
+		version.value = date;
+		deliver(PACKET.ZC.ITEMLISTWIN_OPEN, { Type: 0 });
+		selection.removeItem(5, 3);
+		conversion.addMaterial({ index: 5, ITID: 909, count: 3, IsIdentified: 1 });
+		conversion.validItemSend(true);
+
+		expect(network.sendPacket).toHaveBeenCalledTimes(1);
+		const [packet] = network.sendPacket.mock.calls[0];
+		expect([...new Uint8Array(packet.build().buffer)]).toEqual([
+			0xe4, 0x07, 16, 0, 0, 0, 0, 0, 1, 0, 0, 0, 5, 0, 3, 0
+		]);
+		// Inventory changes only when the server consumes the ingredients.
+		expect(Inventory.getItemByIndex(5).count).toBe(10);
+	});
+
+	it('sends an empty reply on cancel and keeps the stack', () => {
+		version.value = 20221005;
+		deliver(PACKET.ZC.ITEMLISTWIN_OPEN, { Type: 0 });
+		selection.removeItem(5, 10);
+		conversion.addMaterial({ index: 5, ITID: 909, count: 10, IsIdentified: 1 });
+		conversion.validItemSend(false);
+
+		expect(network.sendPacket).toHaveBeenCalledTimes(1);
+		const [packet] = network.sendPacket.mock.calls[0];
+		expect([...new Uint8Array(packet.build().buffer)]).toEqual([0xe4, 0x07, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+		expect(Inventory.getItemByIndex(5).count).toBe(10);
 	});
 });

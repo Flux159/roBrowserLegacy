@@ -509,21 +509,12 @@ function onListWinItem(ptk) {
 	}
 }
 
-/**
- * item lis twin
- * @param {object} inforMaterialList
- */
-ItemListWindowSelection.onItemListWindowSelected = function onItemListWindowSelected(inforMaterialList) {
-	let pkt;
-	if (PACKETVER.value >= 20180307) {
-		pkt = new PACKET.CZ.ITEMLISTWIN_RES2();
-	} else {
-		pkt = new PACKET.CZ.ITEMLISTWIN_RES();
-	}
-
-	pkt.Type = inforMaterialList.Type;
-	pkt.Action = inforMaterialList.Action;
-	pkt.MaterialList = inforMaterialList.MaterialList;
+// ITEMLISTWIN_RES resolves both shuffled and fixed opcodes through PacketVersions.
+ItemListWindowSelection.onItemListWindowSelected = function onItemListWindowSelected(selection) {
+	const pkt = new PACKET.CZ.ITEMLISTWIN_RES();
+	pkt.Type = selection.Type;
+	pkt.Action = selection.Action;
+	pkt.MaterialList = selection.MaterialList;
 
 	Network.sendPacket(pkt);
 };
