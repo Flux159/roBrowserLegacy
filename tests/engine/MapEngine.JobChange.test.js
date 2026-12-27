@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Changing job redraws the Basic Information window, and the redraw used to
 // show the level the character had before: novice to any first job read "Job
@@ -16,7 +16,7 @@ const mocks = vi.hoisted(() => {
 		prepare: vi.fn(),
 		append: vi.fn()
 	});
-	return { hooks: new Map(), makeUI, ui: makeUI(), uiAfterSwitch: null, skillList: { onLevelUp: vi.fn() }, guildRequest: vi.fn() };
+	return { hooks: new Map(), stats: { update: vi.fn() }, makeUI, ui: makeUI(), uiAfterSwitch: null, skillList: { onLevelUp: vi.fn() }, guildRequest: vi.fn() };
 });
 
 const stub = vi.hoisted(() => () => ({ default: {} }));
@@ -49,7 +49,7 @@ vi.mock('UI/Components/SkillList/SkillList.js', () => ({
 	default: controller({ getUI: () => mocks.skillList }, () => mocks.skillList)
 }));
 vi.mock('UI/Components/WinStats/WinStats.js', () => ({
-	default: controller({ getUI: () => ({ update: vi.fn() }) }, () => ({ update: vi.fn() }))
+	default: controller({ getUI: () => mocks.stats }, () => mocks.stats)
 }));
 vi.mock('DB/DBManager.js', () => ({ default: { getJobClass: job => (job >= 4252 ? 'Fourth_Class' : 'default') } }));
 vi.mock('Renderer/EntityManager.js', () => ({ default: { get: GID => (mocks.entity?.GID === GID ? mocks.entity : null), forEach: vi.fn(), getOverEntity: () => null } }));
@@ -183,6 +183,30 @@ describe('changing job', () => {
 		for (const bar of ['hp', 'sp', 'ap', 'weight']) {
 			expect(mocks.ui.update).not.toHaveBeenCalledWith(bar, expect.anything(), expect.anything());
 		}
+	});
+});
+
+describe('Status window MATK', () => {
+	const originalRenewal = Session.isRenewal;
+	afterEach(() => {
+		Session.isRenewal = originalRenewal;
+	});
+
+	it.each([false, true])('keeps each side of MATK in place after a stat change (Renewal: %s)', renewal => {
+		mocks.hooks.clear();
+		mocks.stats.update.mockClear();
+		Session.isRenewal = renewal;
+		MainEngine();
+
+		mocks.hooks.get(PACKET.ZC.STATUS)({ min_mattPower: 70, max_mattPower: 120 });
+		expect(mocks.stats.update).toHaveBeenCalledWith('matak', 70);
+		expect(mocks.stats.update).toHaveBeenCalledWith('matak2', 120);
+
+		const change = mocks.hooks.get(PACKET.ZC.PAR_CHANGE);
+		change({ varID: StatusProperty.MAX_MATTPOWER, value: 130 });
+		expect(mocks.stats.update).toHaveBeenLastCalledWith('matak2', 130);
+		change({ varID: StatusProperty.MIN_MATTPOWER, value: 80 });
+		expect(mocks.stats.update).toHaveBeenLastCalledWith('matak', 80);
 	});
 });
 
