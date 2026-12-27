@@ -250,11 +250,30 @@ export function createStorage(config) {
 		}
 	};
 
+	function storageOrder() {
+		if (!hasOrderBy) {
+			return 'BASE';
+		}
+		return Component.getRoot().querySelector('.storage-order-by')?.value || 'BASE';
+	}
+
 	Component.setItems = function setItems(items) {
-		for (let i = 0, count = items.length; i < count; ++i) {
-			if (this.addItemSub(items[i])) {
-				_list.push(items[i]);
+		if (!items.length) {
+			return;
+		}
+
+		// Reopening keeps the selector value. Sort the whole tab across incoming
+		// batches without changing the server order used by the default view.
+		_list.push(...items);
+		if (storageOrder() !== 'BASE') {
+			if (items.some(item => getItemTab(item) === _preferences.tab)) {
+				requestFilter();
 			}
+			return;
+		}
+
+		for (const item of items) {
+			this.addItemSub(item);
 		}
 	};
 
@@ -282,9 +301,7 @@ export function createStorage(config) {
 			return;
 		}
 
-		if (this.addItemSub(item)) {
-			_list.push(item);
-		}
+		this.setItems([item]);
 	};
 
 	Component.addItemSub = function addItemSub(item) {
@@ -551,18 +568,14 @@ export function createStorage(config) {
 
 		let list = _list;
 
-		if (hasOrderBy) {
-			const orderBySelect = root.querySelector('.storage-order-by');
-			const orderBy = orderBySelect ? orderBySelect.value : 'BASE';
-
-			if (orderBy === 'UPGRADE' || orderBy === 'DOWNGRADE') {
-				list = _list.slice(0);
-				list.sort((a, b) => {
-					const nameA = DB.getItemName(a);
-					const nameB = DB.getItemName(b);
-					return orderBy === 'UPGRADE' ? nameA.localeCompare(nameB) : nameB.localeCompare(nameA);
-				});
-			}
+		const orderBy = storageOrder();
+		if (orderBy === 'UPGRADE' || orderBy === 'DOWNGRADE') {
+			list = _list.filter(item => getItemTab(item) === _preferences.tab);
+			list.sort((a, b) => {
+				const nameA = DB.getItemName(a);
+				const nameB = DB.getItemName(b);
+				return orderBy === 'UPGRADE' ? nameA.localeCompare(nameB) : nameB.localeCompare(nameA);
+			});
 		}
 
 		for (let i = 0, count = list.length; i < count; ++i) {

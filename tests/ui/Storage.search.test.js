@@ -99,3 +99,34 @@ describe('Storage search', () => {
 		expect(Storage.getRoot().querySelector('#storage-search-input').value).toBe('');
 	});
 });
+
+describe('Storage sort order', () => {
+	it.each([
+		['UPGRADE', ['Apple', 'Pear', 'Zeny Box']],
+		['DOWNGRADE', ['Zeny Box', 'Pear', 'Apple']]
+	])('applies %s to the first display after reopening', (order, expected) => {
+		Storage.append();
+		const root = Storage.getRoot();
+		const select = root.querySelector('.storage-order-by');
+		const names = () => [...root.querySelectorAll('.content .item .name')].map(el => el.textContent);
+		select.value = order;
+		select.dispatchEvent(new Event('change'));
+		Storage.remove();
+
+		Storage.append();
+		expect(select.value).toBe(order);
+		Storage.setItems([
+			{ index: 2, ITID: 1, type: 0, name: 'Pear' },
+			{ index: 3, ITID: 2, type: 0, name: 'Apple' }
+		]);
+		Storage.setItems([{ index: 4, ITID: 3, type: 0, name: 'Zeny Box' }]);
+		expect(names()).toEqual(expected);
+
+		Storage.addItem({ index: 5, ITID: 4, type: 0, name: 'Orange', count: 1 });
+		expect(names().indexOf('Orange')).toBe(order === 'UPGRADE' ? 1 : 2);
+		select.value = 'BASE';
+		select.dispatchEvent(new Event('change'));
+		expect(names()).toEqual(['Pear', 'Apple', 'Zeny Box', 'Orange']);
+		Storage.remove();
+	});
+});
