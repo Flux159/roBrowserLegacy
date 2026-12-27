@@ -422,7 +422,7 @@ class EffectManager {
 	 * @param {number} game tick
 	 * @param {boolean} render before entities ?
 	 */
-	static render(gl, modelView, projection, fog, tick, renderBeforeEntities) {
+	static render(gl, modelView, projection, fog, tick, renderBeforeEntities, effectDistance) {
 		const keys = Object.keys(_list);
 		const count = keys.length;
 		let i, j, size, list, constructor;
@@ -433,7 +433,7 @@ class EffectManager {
 		if (Session.Entity && Session.Entity.position) {
 			center = Session.Entity.position;
 		}
-		const area_size = GraphicsSettings.performanceMode ? GraphicsSettings.viewArea : 20;
+		const area_size = effectDistance ?? (GraphicsSettings.performanceMode ? GraphicsSettings.viewArea : 20);
 		const cullDistanceSq = area_size * area_size;
 
 		for (i = 0; i < count; ++i) {

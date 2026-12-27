@@ -11,7 +11,10 @@
  *   render(stage, ctx)   once per frame at each stage:
  *                          'begin'  before the ground: draw into targets of
  *                                   your own (shadow map, reflection), then
- *                                   ctx.restoreTarget()
+ *                                   ctx.restoreTarget(). Optionally set
+ *                                   ctx.effectDistance to 25..96 cells for
+ *                                   map emitters and positioned effects
+ *                                   this frame. Omit for stock distances.
  *                          'ground' the ground is drawn
  *                          'models' the map's models are drawn, the
  *                                   sprites are not yet
@@ -169,15 +172,33 @@ function modelsReady(gl, list) {
 
 /** Run a stage. For 'water', only the hooks that replace it. */
 function stage(name, ctx) {
+	const begin = name === 'begin';
+	let distance;
 	for (const hook of _hooks.slice()) {
 		if (typeof hook.render !== 'function') {
 			continue;
 		}
 		const replacing = Array.isArray(hook.replaces) && hook.replaces.includes(name);
 		if (name === 'water' ? replacing : true) {
-			call(hook, 'render', name, ctx);
+			if (!begin) {
+				call(hook, 'render', name, ctx);
+				continue;
+			}
+			// A hook can feature-detect the field. Only a successful begin
+			// contributes a range, and the last valid request wins.
+			ctx.effectDistance = null;
+			try {
+				hook.render(name, ctx);
+				const cells = ctx.effectDistance;
+				if (Number.isFinite(cells) && cells >= 25 && cells <= 96) {
+					distance = cells;
+				}
+			} catch (error) {
+				fail(hook, 'render', error);
+			}
 		}
 	}
+	return distance;
 }
 
 /** Whether some hook draws `name` in the client's place. */
