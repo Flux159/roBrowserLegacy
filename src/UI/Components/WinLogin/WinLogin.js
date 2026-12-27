@@ -26,7 +26,7 @@ const versionInfo = {
 	prere: {}
 };
 
-const Controller = UIVersionManager.getUIController(publicName, versionInfo);
+const Controller = UIVersionManager.getUIController(publicName, versionInfo, { phase: 'login' });
 
 /**
  * The 2018 login window (WinLoginV2, and V3 which reuses it) is drawn on
