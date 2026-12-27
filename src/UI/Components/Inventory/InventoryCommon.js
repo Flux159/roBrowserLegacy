@@ -46,6 +46,7 @@ import EnchantGrade from 'UI/Components/EnchantGrade/EnchantGrade.js';
 import EnchantUI from 'UI/Components/Enchant/Enchant.js';
 import Mail from 'UI/Components/Mail/Mail.js';
 import WriteRodex from 'UI/Components/Rodex/WriteRodex.js';
+import { onItemDoubleClick } from 'UI/ItemDoubleClick.js';
 import { attachTouchDrag } from 'UI/TouchDrag.js';
 import { transferInventoryItemStack } from './InventoryItemTransfer.js';
 import { htmlToText } from 'Utils/HtmlHelper.js';
@@ -253,18 +254,13 @@ export function createInventory(config) {
 					onItemInfo.call(item, e);
 				}
 			});
-			content.addEventListener('dblclick', e => {
-				const item = e.target.closest('.item');
-				if (item) {
-					onItemUsed.call(item, e);
-				}
-			});
 			content.addEventListener('click', e => {
 				const item = e.target.closest('.item');
 				if (item) {
 					onItemClick.call(item, e);
 				}
 			});
+			onItemDoubleClick(content, '.item', (item, event) => onItemUsed.call(item, event));
 			attachTouchDrag(content, {
 				itemSelector: '.item',
 				getPayload: itemEl => {
@@ -451,30 +447,9 @@ export function createInventory(config) {
 	 *
 	 * @param {object} key
 	 */
-	Component.onShortCut = function onShurtCut(key) {
-		switch (key.cmd) {
-			case 'TOGGLE':
-				if (this._host.style.display === 'none') {
-					this._host.style.display = '';
-					this.focus();
-				} else {
-					this._host.dispatchEvent(new Event('mouseleave'));
-					this.clearNewItems();
-					const root = Component.getRoot();
-					root.querySelectorAll('.new_item').forEach(el => {
-						el.style.backgroundImage = '';
-					});
-					this._host.style.display = 'none';
-				}
-				break;
-		}
-
-		const basicInfoUI = BasicInfo;
-		if (basicInfoUI._host) {
-			const changeUI = basicInfoUI.getRoot().querySelector('#item .btn_overlay');
-			if (changeUI) {
-				changeUI.style.display = 'none';
-			}
+	Component.onShortCut = function onShortCut(key) {
+		if (key.cmd === 'TOGGLE') {
+			this.toggle();
 		}
 	};
 
@@ -484,6 +459,8 @@ export function createInventory(config) {
 	Component.toggle = function toggle() {
 		if (this._host.style.display === 'none') {
 			this._host.style.display = '';
+			// Hidden windows have a zero-size rectangle during map loads and resizes.
+			this._fixPositionOverflow();
 			this.focus();
 		} else {
 			this._host.dispatchEvent(new Event('mouseleave'));
@@ -1083,7 +1060,9 @@ export function createInventory(config) {
 	/**
 	 * Modify tab, filter display entries
 	 */
-	function onSwitchTab() {
+	function onSwitchTab(event) {
+		// A mouse press must not leave the button focused. Chat yields Enter to focused buttons.
+		event.preventDefault();
 		const root = Component.getRoot();
 		const buttons = root.querySelectorAll('.tabs button');
 		const idx = Array.from(buttons).indexOf(this);

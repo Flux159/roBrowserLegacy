@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import clampToViewport from 'UI/ClampToViewport.js';
 
 const mocks = vi.hoisted(() => {
 	class MockGUIComponent {
@@ -22,6 +23,10 @@ const mocks = vi.hoisted(() => {
 			return this._host;
 		}
 		draggable() {}
+		focus() {}
+		_fixPositionOverflow() {
+			clampToViewport(this._host, 1600, 1200, this.magnet);
+		}
 	}
 	return { MockGUIComponent, preferences: null };
 });
@@ -154,5 +159,61 @@ describe('Inventory vertical resizing', () => {
 		expect(mocks.preferences.height).toBe(258);
 		hidden.getRoot().querySelector('.mini').click();
 		expect(hidden._host.style.height).toBe('258px');
+	});
+});
+
+describe('Inventory controls', () => {
+	it.each(['shortcut', 'button'])('keeps a hidden, docked window on screen when opened by %s', source => {
+		const inventory = fresh();
+		const host = inventory._host;
+		host.getBoundingClientRect = () => ({
+			width: host.offsetWidth,
+			height: host.offsetHeight,
+			left: host.offsetLeft,
+			top: host.offsetTop
+		});
+		inventory.magnet.RIGHT = true;
+		inventory.magnet.BOTTOM = true;
+		inventory.resize(7, 194);
+		host.style.display = 'none';
+
+		// A viewport resize while hidden aligns the zero-size box with the bottom right.
+		inventory._fixPositionOverflow();
+		expect(host.style.left).toBe('1600px');
+		expect(host.style.top).toBe('1200px');
+		if (source === 'shortcut') {
+			inventory.onShortCut({ cmd: 'TOGGLE' });
+		} else {
+			inventory.toggle();
+		}
+
+		expect(host.style.display).toBe('');
+		expect(host.offsetLeft + host.offsetWidth).toBe(1600);
+		expect(host.offsetTop + host.offsetHeight).toBe(1200);
+	});
+
+	it('switches tabs without leaving Enter bound to the clicked button', () => {
+		const inventory = fresh();
+		const tab = inventory.getRoot().querySelector('.tabs button.equip');
+		const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+		tab.dispatchEvent(press);
+		expect(tab.classList.contains('selected')).toBe(true);
+		expect(press.defaultPrevented).toBe(true);
+	});
+
+	it('uses the item for each pair of clicks even when the browser fires dblclick only once', () => {
+		const inventory = fresh();
+		inventory.onUseItem = vi.fn();
+		inventory.list.push({ index: 3, type: 0, count: 10 });
+		const content = inventory.getRoot().querySelector('.container .content');
+		content.innerHTML = '<div class="item" data-index="3"><span class="count">10</span></div>';
+		const target = content.querySelector('.count');
+		for (let detail = 1; detail <= 4; detail++) {
+			target.dispatchEvent(new MouseEvent('click', { bubbles: true, detail }));
+			if (detail === 2) {
+				target.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, detail }));
+			}
+		}
+		expect(inventory.onUseItem.mock.calls).toEqual([[3], [3]]);
 	});
 });
