@@ -63,6 +63,25 @@ describe('WinLogin.selectUIVersionForData', () => {
 		expect(WinLogin.getUI().name).toBe('WinLogin');
 	});
 
+	it('keeps the classic window for a disconnect after entering a map', async () => {
+		files.missing.add(BACKGROUND);
+		const WinLogin = await freshController();
+		const { default: versions } = await import('UI/UIVersionManager.js');
+		WinLogin.selectUIVersion();
+		WinLogin.selectUIVersionForData(() => {});
+		const classic = WinLogin.getUI();
+		expect(classic.name).toBe('WinLogin');
+
+		// MapEngine selects the in-game windows. A forced disconnect then appends
+		// the current login window directly, without probing the artwork again.
+		const inventory = versions.getUIController('Inventory', { default: { name: 'Inventory' } });
+		versions.selectAll();
+		expect(inventory.getUI().name).toBe('Inventory');
+		expect(WinLogin.getUI()).toBe(classic);
+		expect(versions.getUIAlias('WinLogin')).toBe('WinLogin');
+		expect(files.requested).toEqual([BACKGROUND]);
+	});
+
 	it('remembers the answer when the login screen is set up again', async () => {
 		files.missing.add(BACKGROUND);
 		const WinLogin = await freshController();
