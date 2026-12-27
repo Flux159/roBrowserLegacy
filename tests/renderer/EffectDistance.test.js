@@ -39,6 +39,34 @@ it('resets each frame, ignores invalid values and isolates failing overrides', (
 	expect(broken).toHaveBeenCalledOnce();
 });
 
+it('collects independent view requests for a host adapter only during begin', () => {
+	const ctx = {};
+	const frame = () => {
+		expect(MapHooks.stage('begin', ctx)).toBeUndefined();
+		expect(ctx.requestViewDistance).toBeUndefined();
+		MapHooks.stage('end', ctx);
+		return ctx.viewDistance;
+	};
+	expect(frame()).toBeNull();
+	const ask = (...values) => MapHooks.register({
+		render(stage, context) {
+			if (stage === 'begin') values.forEach(context.requestViewDistance);
+		}
+	});
+	const off = ask(56, 32);
+	undo.push(off, ask(25, 96.5, '88', Infinity, 97));
+	vi.spyOn(console, 'error').mockImplementation(() => {});
+	undo.push(MapHooks.register({render(_, context) {
+		context.requestViewDistance(96);
+		throw new Error('test');
+	}}));
+	expect(frame()).toBe(56);
+	off();
+	expect(frame()).toBe(25);
+	undo.forEach(remove => remove());
+	expect(frame()).toBeNull();
+});
+
 it('offers the field to existing render hooks and releases distant emitters on opt-out', () => {
 	const ctx = {};
 	let enabled = true;
