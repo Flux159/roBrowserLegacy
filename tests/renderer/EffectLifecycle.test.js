@@ -159,6 +159,26 @@ describe('effect lifetime and attachment direction', () => {
         effect.render({}, 4000);
         assert.equal(effect.needCleanUp, true);
     });
+    it('overrides both positioned passes only for the requested frame', () => {
+        const { EffectManager } = manager({ GraphicsSettings: { performanceMode: true, viewArea: 14 } });
+        const draws = [];
+        class DistantEffect {
+            static ready = true;
+            static beforeRender() {}
+            static afterRender() {}
+            ready = true;
+            render() { draws.push(this.renderBeforeEntities); }
+        }
+        for (const before of [true, false]) {
+            const effect = new DistantEffect();
+            EffectManager.add(effect, { Init: { ownerAID: 10 }, Inst: { effectID: 100, position: [36, 0, 0], duration: 0 } });
+            effect.renderBeforeEntities = before;
+        }
+        for (const range of [undefined, 35, 56, undefined]) {
+            for (const before of [true, false]) EffectManager.render({}, null, null, null, 1000, before, range);
+        }
+        assert.deepEqual(draws, [true, false]);
+    });
     it('removes a culled STR without drawing or retaining it in the render list', () => {
         const { StrEffect } = strRenderer();
         const { EffectManager, list } = manager();

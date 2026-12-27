@@ -11,7 +11,15 @@
  *   render(stage, ctx)   once per frame at each stage:
  *                          'begin'  before the ground: draw into targets of
  *                                   your own (shadow map, reflection), then
- *                                   ctx.restoreTarget()
+ *                                   ctx.restoreTarget(). Optionally set
+ *                                   ctx.effectDistance to 25..96 cells for
+ *                                   map emitters and positioned effects
+ *                                   this frame. Omit for stock distances.
+ *                                   ctx.requestViewDistance(25..96) asks
+ *                                   the host for a wider actor update area.
+ *                                   At 'end', ctx.viewDistance is the largest
+ *                                   valid request or null. Only the host's
+ *                                   server adapter can grant the request.
  *                          'ground' the ground is drawn
  *                          'models' the map's models are drawn, the
  *                                   sprites are not yet
@@ -167,17 +175,54 @@ function modelsReady(gl, list) {
 	}
 }
 
+// Only collect requests during the synchronous begin call. Never send
+// packets or change server rules in the renderer.
+let requested;
+function requestViewDistance(cells) {
+	if (requested !== undefined && Number.isInteger(cells) && cells >= 25 && cells <= 96) {
+		requested = Math.max(requested, cells);
+	}
+}
+
 /** Run a stage. For 'water', only the hooks that replace it. */
 function stage(name, ctx) {
+	const begin = name === 'begin';
+	let distance;
+	let view = 0;
 	for (const hook of _hooks.slice()) {
 		if (typeof hook.render !== 'function') {
 			continue;
 		}
 		const replacing = Array.isArray(hook.replaces) && hook.replaces.includes(name);
 		if (name === 'water' ? replacing : true) {
-			call(hook, 'render', name, ctx);
+			if (!begin) {
+				call(hook, 'render', name, ctx);
+				continue;
+			}
+			// A hook can feature-detect the field. Only a successful begin
+			// contributes a range, and the last valid request wins.
+			ctx.effectDistance = null;
+			ctx.requestViewDistance = requestViewDistance;
+			requested = 0;
+			try {
+				hook.render(name, ctx);
+				view = Math.max(view, requested);
+				const cells = ctx.effectDistance;
+				if (Number.isFinite(cells) && cells >= 25 && cells <= 96) {
+					distance = cells;
+				}
+			} catch (error) {
+				fail(hook, 'render', error);
+			} finally {
+				requested = undefined;
+			}
 		}
 	}
+	if (begin) {
+		ctx.requestViewDistance = undefined;
+		ctx.viewDistance = view || null;
+	}
+	return distance;
 }
 
 /** Whether some hook draws `name` in the client's place. */

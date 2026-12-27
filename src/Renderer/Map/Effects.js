@@ -53,11 +53,10 @@ function remove(GID) {
  *
  * @param {vec3} position
  */
-function spam(position, tick) {
+function spam(position, tick, distance = 25) {
 	_list.forEach(mapEffect => {
-		// distance need to be less than 25 cells (seems like it's
-		// how the official client handle it).
-		if (!mapEffect.isVisible && vec3.dist(mapEffect.pos, position) < 25) {
+		const cells = vec3.dist(mapEffect.pos, position);
+		if (!mapEffect.isVisible && cells < distance) {
 			const EF_Init_Par = {
 				effectId: mapEffect.id,
 				ownerAID: mapEffect.name,
@@ -68,7 +67,7 @@ function spam(position, tick) {
 
 			EffectManager.spam(EF_Init_Par);
 			mapEffect.isVisible = true;
-		} else if (mapEffect.isVisible && vec3.dist(mapEffect.pos, position) >= 25) {
+		} else if (mapEffect.isVisible && cells >= distance) {
 			EffectManager.remove(null, mapEffect.name);
 			mapEffect.isVisible = false;
 		}

@@ -352,14 +352,14 @@ class MapRenderer {
 
 		// What hooks draw is described in MapHooks.js.
 		const hooks = hookContext(gl, modelView, projection, normalMat, fog, light, tick);
-		MapHooks.stage('begin', hooks);
+		const effectDistance = MapHooks.stage('begin', hooks);
 
 		// Render Ground
 		Ground.render(gl, modelView, projection, normalMat, fog, light);
 		MapHooks.stage('ground', hooks);
 
 		// Spam map effects
-		Effects.spam(Session.Entity.position, tick);
+		Effects.spam(Session.Entity.position, tick, effectDistance);
 
 		if (Mouse.intersect && Altitude.intersect(modelView, projection, _pos)) {
 			x = _pos[0];
@@ -415,7 +415,7 @@ class MapRenderer {
 		// Render transparent elements before ground
 		ScreenEffectManager.render(gl, modelView, projection, fog, tick, true);
 
-		EffectManager.render(gl, modelView, projection, fog, tick, true);
+		EffectManager.render(gl, modelView, projection, fog, tick, true, effectDistance);
 
 		//Render Entities (no effects)
 		SpriteRenderer.actorShadows = MapHooks.actorShadows(light, MapRenderer.actorLights);
@@ -443,7 +443,7 @@ class MapRenderer {
 		Models.renderFaded(gl, modelView, projection, normalMat, fog, light);
 		AnimatedModels.renderFaded(gl, modelView, projection, normalMat, fog, light);
 
-		EffectManager.render(gl, modelView, projection, fog, tick, false);
+		EffectManager.render(gl, modelView, projection, fog, tick, false, effectDistance);
 		EntityManager.render(gl, modelView, projection, fog, true);
 
 		Damage.render(gl, modelView, projection, fog, tick);
